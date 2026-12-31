@@ -50,8 +50,8 @@ describe('HolidayBannerManager', () => {
     await userEvent.click(await screen.findByText("New Year's Day"))
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByLabelText(/headline/i)).toHaveValue('Happy New Year')
-    expect(within(dialog).getByLabelText(/show from/i)).toHaveValue('2026-12-29')
-    expect(within(dialog).getByLabelText(/until/i)).toHaveValue('2027-01-04')
+    expect(within(dialog).getByLabelText(/show from/i)).toHaveValue('29/12/2026')
+    expect(within(dialog).getByLabelText(/until/i)).toHaveValue('04/01/2027')
 
     await userEvent.click(within(dialog).getByRole('button', { name: /save · shows 29 Dec – 4 Jan/i }))
     expect(api.post).toHaveBeenCalledTimes(1)

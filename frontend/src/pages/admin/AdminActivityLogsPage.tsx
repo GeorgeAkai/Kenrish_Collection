@@ -8,6 +8,7 @@ import KpiCard from '@/components/admin/KpiCard'
 import InlineConfirm from '@/components/InlineConfirm'
 import { useToast } from '@/contexts/ToastContext'
 import type { PaginatedResponse } from '@/lib/types'
+import DateInput from '@/components/DateInput'
 
 type Period = 'today' | 'week' | 'month' | 'quarter' | 'year'
 type Tab = 'overview' | 'log'
@@ -243,8 +244,8 @@ export default function AdminActivityLogsPage() {
             <Field label="Search">
               <input className="input-field" placeholder="page, product, action…" value={q} onChange={e => filterBy(setQ, e.target.value)} />
             </Field>
-            <Field label="From"><input type="date" className="input-field" value={dateFrom} onChange={e => filterBy(setDateFrom, e.target.value)} /></Field>
-            <Field label="To"><input type="date" className="input-field" value={dateTo} onChange={e => filterBy(setDateTo, e.target.value)} /></Field>
+            <Field label="From"><DateInput className="input-field" value={dateFrom} onChange={e => filterBy(setDateFrom, e.target.value)} /></Field>
+            <Field label="To"><DateInput className="input-field" value={dateTo} onChange={e => filterBy(setDateTo, e.target.value)} /></Field>
             <div className="text-sm text-muted-foreground pb-2.5 lg:text-right">{count.toLocaleString()} entr{count === 1 ? 'y' : 'ies'}</div>
           </div>
 

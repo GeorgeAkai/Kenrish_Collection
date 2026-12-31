@@ -114,7 +114,7 @@ class StockNotificationTest(Base):
         for item in (self.oil, self.balm):
             item.stock_quantity = 3
             item.save()
-        self.assertEqual(self.visible_unread(), ['2 wishlist items are back in stock'])
+        self.assertEqual(self.visible_unread(), ['2 items in your cart are back in stock'])
 
     def test_the_same_restock_twice_in_a_day_does_not_repeat(self):
         for qty in (3, 0, 5):

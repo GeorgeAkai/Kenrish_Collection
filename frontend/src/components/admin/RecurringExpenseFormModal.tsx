@@ -5,6 +5,7 @@ import { nairobiDateKey } from '@/lib/utils'
 import type { RecurringExpense } from '@/lib/types'
 import { apiErrorMessage } from './ExpenseFormModal'
 import ModalShell from './ModalShell'
+import DateInput from '@/components/DateInput'
 
 const inputCls = 'w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring'
 
@@ -106,7 +107,7 @@ export default function RecurringExpenseFormModal({ shop, template, onClose, onS
         )}
         <div>
           <label htmlFor="rec-start" className="block text-sm font-medium mb-1">First month</label>
-          <input id="rec-start" type="date" required className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />
+          <DateInput id="rec-start" required className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />
         </div>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button type="submit" disabled={saving || (!!template && Object.keys(changes).length === 0)} className="btn-modern btn-modern--primary">

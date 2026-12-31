@@ -90,13 +90,17 @@ describe('EditSaleModal', () => {
     vi.mocked(api.patch).mockResolvedValue({ data: sale })
     render(<EditSaleModal sale={sale} onClose={vi.fn()} onSaved={vi.fn()} />)
     // 09:00 UTC is 12:00 in Nairobi.
-    expect(screen.getByLabelText(/date and time/i)).toHaveValue('2026-10-01T12:00')
+    expect(screen.getByLabelText(/date and time/i)).toHaveValue('01/10/2026')
+    expect(screen.getByLabelText(/^time$/i)).toHaveValue('12:00')
     expect(screen.getByLabelText(/payment method/i)).toHaveValue('cash')
 
     await userEvent.selectOptions(screen.getByLabelText(/payment method/i), 'mpesa')
     const when = screen.getByLabelText(/date and time/i)
     await userEvent.clear(when)
-    await userEvent.type(when, '2026-09-28T15:30')
+    await userEvent.type(when, '28/09/2026')
+    const time = screen.getByLabelText(/^time$/i)
+    await userEvent.clear(time)
+    await userEvent.type(time, '15:30')
     await userEvent.click(screen.getByRole('button', { name: /save changes/i }))
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/admin/inventory/sales/7/', {

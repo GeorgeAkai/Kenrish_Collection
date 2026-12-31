@@ -1475,7 +1475,7 @@ def admin_employees(request):
         post_all_due()
         return Response(EmployeeSerializer(employee).data, status=status.HTTP_201_CREATED)
     post_all_due()
-    return Response(EmployeeSerializer(Employee.objects.all(), many=True).data)
+    return Response(EmployeeSerializer(Employee.objects.prefetch_related('service_links__service'), many=True).data)
 
 
 @api_view(['PATCH', 'DELETE'])

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Minus, Plus, ShoppingBag, X, CheckCircle, Scissors, Shirt, Heart } from 'lucide-react'
+import { Minus, Plus, ShoppingBag, X, CheckCircle, Scissors, Shirt, ShoppingCart } from 'lucide-react'
 import api from '@/lib/axios'
 import { formatKES } from '@/lib/utils'
 import { useToast } from '@/contexts/ToastContext'
@@ -306,7 +306,7 @@ export default function WishlistPage() {
 
       {totalItems === 0 ? (
         <div className="text-center py-20">
-          <Heart size={44} strokeWidth={1.25} className="mx-auto mb-4 text-muted-foreground/40" />
+          <ShoppingCart size={44} strokeWidth={1.25} className="mx-auto mb-4 text-muted-foreground/40" />
           <p className="text-muted-foreground mb-4">{t('wish.empty')}</p>
           <Link to="/beauty/products" className="text-primary hover:underline">{t('wish.browseBeauty')}</Link>
           <span className="text-muted-foreground mx-2">·</span>

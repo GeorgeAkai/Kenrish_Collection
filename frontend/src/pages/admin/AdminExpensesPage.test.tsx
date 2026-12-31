@@ -96,7 +96,7 @@ describe('AdminExpensesPage', () => {
     await screen.findAllByText('Jacket bale')
     await userEvent.selectOptions(screen.getByLabelText(/filter by category/i), 'Equipment')
     await waitFor(() => expect(expenseCalls().at(-1)![1]).toEqual({ params: { shop: 'fashion', category: 'Equipment' } }))
-    await userEvent.type(screen.getByLabelText(/from date/i), '2026-09-01')
+    await userEvent.type(screen.getByLabelText(/from date/i), '01/09/2026')
     await waitFor(() => expect(expenseCalls().at(-1)![1]).toEqual({ params: { shop: 'fashion', category: 'Equipment', date_from: '2026-09-01' } }))
   })
 

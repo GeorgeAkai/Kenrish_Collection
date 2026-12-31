@@ -7,6 +7,8 @@ import type { Employee, Service, PaginatedResponse } from '@/lib/types'
 import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
 import { useToast } from '@/contexts/ToastContext'
+import DateInput from '@/components/DateInput'
+import DateTimeInput from '@/components/DateTimeInput'
 
 interface ServiceSale {
   id: number
@@ -98,6 +100,8 @@ export default function AdminServiceSalesPage() {
       service_name: svc ? svc.name : f.service_name,
       // Pre-fill the listed price, but only while the amount is still untouched.
       amount: svc && (!f.amount || !editing) ? String(suggestedPrice(svc)) : f.amount,
+      // Someone who doesn't do the new service can't be credited with it.
+      worker: svc && f.worker && !doesService(employees.find(e => String(e.id) === f.worker), svc.id) ? '' : f.worker,
     }))
   }
 
@@ -149,14 +153,16 @@ export default function AdminServiceSalesPage() {
     }
   }
 
-  // Beauty staff who are still working, plus whoever did the sale being edited (they may have left since).
-  const workers = employees.filter(e => (e.is_active && e.shop !== 'fashion') || String(e.id) === form.worker)
-  const chosenWorker = employees.find(e => String(e.id) === form.worker)
   const chosenService = services.find(s => String(s.id) === form.service)
-  // A preview only: the server works out and keeps the real figure.
+  // Beauty staff still working who do the chosen service, plus whoever did the sale being edited (they may have left since).
+  const workers = employees.filter(e =>
+    (e.is_active && e.shop !== 'fashion' && (!chosenService || doesService(e, chosenService.id))) || String(e.id) === form.worker)
+  const chosenWorker = employees.find(e => String(e.id) === form.worker)
+  // A preview only: the server works out and keeps the real figure. Their own rate for the service wins over the standard one.
   const previewRate = chosenWorker?.pay_type === 'commission'
     ? (editing && editing.commission_rate && editing.service === chosenService?.id && editing.worker === chosenWorker.id
-      ? editing.commission_rate : chosenService?.commission_rate)
+      ? editing.commission_rate
+      : (chosenWorker.services?.find(l => l.service === chosenService?.id)?.commission_rate ?? chosenService?.commission_rate))
     : null
 
   const fmtDate = (iso: string) => new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: NAIROBI_TZ })
@@ -195,11 +201,11 @@ export default function AdminServiceSalesPage() {
       <div className="flex flex-col sm:flex-row sm:items-end gap-3 mb-5">
         <div>
           <label className="block text-xs font-medium text-muted-foreground mb-1" htmlFor="ss-from">From</label>
-          <input id="ss-from" type="date" className="input-field" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+          <DateInput id="ss-from" className="input-field" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
         </div>
         <div>
           <label className="block text-xs font-medium text-muted-foreground mb-1" htmlFor="ss-to">To</label>
-          <input id="ss-to" type="date" className="input-field" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+          <DateInput id="ss-to" className="input-field" value={dateTo} onChange={e => setDateTo(e.target.value)} />
         </div>
         {(dateFrom || dateTo) && (
           <button onClick={() => { setDateFrom(''); setDateTo('') }} className="text-sm text-muted-foreground underline underline-offset-2 pb-2.5">Clear</button>
@@ -332,7 +338,7 @@ export default function AdminServiceSalesPage() {
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1.5" htmlFor="ss-when">Date &amp; time served <span className="text-danger" aria-hidden="true">*</span></label>
-                <input id="ss-when" type="datetime-local" className="input-field" value={form.served_at} required
+                <DateTimeInput id="ss-when" className="input-field" value={form.served_at} required
                   onChange={e => setForm(f => ({ ...f, served_at: e.target.value }))} />
               </div>
               <div>
@@ -346,7 +352,7 @@ export default function AdminServiceSalesPage() {
                   <p className="text-xs text-muted-foreground mt-1" aria-live="polite">
                     {previewRate
                       ? `Commission: ${formatKES(Number(form.amount || 0) * Number(previewRate) / 100)} (${Number(previewRate)}%)`
-                      : 'This service has no commission rate. Set one on the Services page.'}
+                      : 'No commission rate for this service. Set their rate on the Employees page or a standard rate on the Services page.'}
                   </p>
                 )}
               </div>
@@ -380,4 +386,9 @@ export default function AdminServiceSalesPage() {
       )}
     </div>
   )
+}
+
+/** Whether they can be credited with this service. Nobody's services set yet means any service. */
+function doesService(e: Employee | undefined, serviceId: number) {
+  return !e?.services?.length || e.services.some(l => l.service === serviceId)
 }

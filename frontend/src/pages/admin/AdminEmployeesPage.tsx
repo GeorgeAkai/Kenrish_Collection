@@ -4,7 +4,7 @@ import api from '@/lib/axios'
 import { useAdminQuery, useInvalidateAdmin } from '@/lib/adminQuery'
 import { offDayNames, summarizeSchedule } from '@/lib/schedule'
 import { formatDate, formatKES } from '@/lib/utils'
-import type { Employee, EmployeeDashboard, EmployeeShiftCard } from '@/lib/types'
+import type { Employee, EmployeeDashboard, EmployeeShiftCard, Service } from '@/lib/types'
 import AuditHistoryModal from '@/components/admin/AuditHistoryModal'
 import EmployeeFormModal from '@/components/admin/EmployeeFormModal'
 import InlineConfirm from '@/components/InlineConfirm'
@@ -52,6 +52,8 @@ export default function AdminEmployeesPage() {
   // this month's salaries, which the dashboard totals include.
   const employees = useAdminQuery<Employee[]>('/admin/employees/').data ?? null
   const dashboard = useAdminQuery<EmployeeDashboard>('/admin/employees/dashboard/').data ?? null
+  // Salon services with their standard commission rates, for the "Services they do" list in the form.
+  const services = useAdminQuery<{ results?: Service[] } & Service[], Service[]>('/admin/services/', { select: r => r.results ?? r }).data ?? []
   const load = useInvalidateAdmin()
 
   async function remove(id: number) {
@@ -106,6 +108,12 @@ export default function AdminEmployeesPage() {
                 {!e.is_active && e.end_date && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-medium">Left {formatDate(e.end_date)}</span>}
               </p>
               <p className="text-xs text-muted-foreground mt-0.5">{summarizeSchedule(e.schedule)}</p>
+              {!!e.services?.length && (
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Does: {e.services.map(l => e.pay_type === 'commission' && (l.commission_rate ?? l.standard_rate)
+                    ? `${l.service_name} (${Number(l.commission_rate ?? l.standard_rate)}%)` : l.service_name).join(', ')}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 mt-0.5">
                 <span className="inline-flex items-center gap-1"><CalendarOff size={11} /> Off: {offDayNames(e.schedule).join(', ') || 'none'}</span>
                 {e.phone && <span className="inline-flex items-center gap-1"><Phone size={11} /> {e.phone}</span>}
@@ -126,7 +134,7 @@ export default function AdminEmployeesPage() {
         ))}
       </ul>
 
-      {form && <EmployeeFormModal employee={form.employee} onClose={() => setForm(null)} onSaved={() => { setForm(null); load() }} />}
+      {form && <EmployeeFormModal employee={form.employee} services={services} onClose={() => setForm(null)} onSaved={() => { setForm(null); load() }} />}
       {history && <AuditHistoryModal kind="employee" objectRef={history.id} title={history.name} onClose={() => setHistory(null)} />}
     </div>
   )

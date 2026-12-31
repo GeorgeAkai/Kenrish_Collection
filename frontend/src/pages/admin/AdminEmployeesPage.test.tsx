@@ -81,7 +81,7 @@ describe('AdminEmployeesPage', () => {
     const before = vi.mocked(api.get).mock.calls.filter(c => c[0] === '/admin/employees/').length
     await userEvent.click(screen.getByRole('button', { name: /add employee/i }))
     await userEvent.type(await screen.findByLabelText(/^name/i), 'New Hire')
-    await userEvent.type(screen.getByLabelText(/start date/i), '2026-10-01')
+    await userEvent.type(screen.getByLabelText(/start date/i), '01/10/2026')
     await userEvent.type(screen.getByLabelText(/monthly salary/i), '12000')
     await userEvent.click(screen.getByRole('button', { name: /save employee/i }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/employees/', expect.objectContaining({ name: 'New Hire' })))

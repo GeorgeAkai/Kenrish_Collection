@@ -12,6 +12,7 @@ import ModalShell from '@/components/admin/ModalShell'
 import FileDropZone from '@/components/admin/FileDropZone'
 import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
+import DateInput from '@/components/DateInput'
 
 interface Form {
   template: string
@@ -274,12 +275,12 @@ function BannerEditor({ editing, banners, onClose, onSaved }: {
           </div>
           <div>
             <label className="block text-sm font-medium mb-1" htmlFor="hb-start">Show from <span className="text-danger" aria-hidden="true">*</span></label>
-            <input id="hb-start" type="date" required className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />
+            <DateInput id="hb-start" required className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />
             {err('start_date')}
           </div>
           <div>
             <label className="block text-sm font-medium mb-1" htmlFor="hb-end">Until (last day) <span className="text-danger" aria-hidden="true">*</span></label>
-            <input id="hb-end" type="date" required min={form.start_date} className={inputCls} value={form.end_date} onChange={e => set('end_date', e.target.value)} />
+            <DateInput id="hb-end" required min={form.start_date} className={inputCls} value={form.end_date} onChange={e => set('end_date', e.target.value)} />
             {err('end_date')}
           </div>
           {editing.estimated && (

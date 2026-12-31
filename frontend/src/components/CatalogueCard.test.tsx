@@ -106,17 +106,17 @@ describe('CatalogueCard', () => {
   // ── Wishlist heart always present in DOM ───────────────────────────
   it('renders wishlist button when onWishlist prop is provided', () => {
     renderCard(itemNoImage, 'en', { onWishlist: () => {} })
-    expect(screen.getByRole('button', { name: /save .+ to wishlist/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add .+ to cart/i })).toBeInTheDocument()
   })
 
   it('shows "Remove from wishlist" aria-label when item is in wishlist', () => {
     renderCard(itemNoImage, 'en', { onWishlist: () => {}, inWishlist: true })
-    expect(screen.getByRole('button', { name: /remove .+ from wishlist/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /remove .+ from cart/i })).toBeInTheDocument()
   })
 
   // ── No wishlist button when no handler ────────────────────────────
   it('does not render wishlist button when onWishlist is not provided', () => {
     renderCard(itemWithImage, 'en')
-    expect(screen.queryByRole('button', { name: /wishlist/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /cart/i })).not.toBeInTheDocument()
   })
 })

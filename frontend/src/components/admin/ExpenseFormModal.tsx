@@ -4,6 +4,7 @@ import { categoriesForShop, type ExpenseShop } from '@/lib/expenseCategories'
 import { nairobiDateKey } from '@/lib/utils'
 import type { Expense } from '@/lib/types'
 import ModalShell from './ModalShell'
+import DateInput from '@/components/DateInput'
 
 const inputCls = 'w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring'
 
@@ -110,7 +111,7 @@ export default function ExpenseFormModal({ shop, expense, onClose, onSaved }: {
         )}
         <div>
           <label htmlFor="exp-date" className="block text-sm font-medium mb-1">Date purchased</label>
-          <input id="exp-date" type="date" required max={today} className={inputCls}
+          <DateInput id="exp-date" required max={today} className={inputCls}
             value={form.date_purchased} onChange={e => set('date_purchased', e.target.value)} />
         </div>
         <div>

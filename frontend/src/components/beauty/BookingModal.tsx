@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useReturnState } from '@/lib/loginRedirect'
 import type { Service } from '@/lib/types'
 import { useLanguage } from '@/contexts/LanguageContext'
+import DateInput from '@/components/DateInput'
 
 interface FormSlot {
   time: string
@@ -138,9 +139,8 @@ export default function BookingModal({
 
             <div>
               <label htmlFor="booking-date" className="block text-sm font-medium mb-1">{t('booking.date')} <span className="text-danger" aria-hidden="true">*</span></label>
-              <input
+              <DateInput
                 id="booking-date"
-                type="date"
                 required
                 min={nairobiDateKey()}
                 className="input-field"

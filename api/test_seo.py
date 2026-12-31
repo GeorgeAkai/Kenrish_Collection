@@ -82,7 +82,7 @@ class SpaMetaTest(TestCase):
         self.assertNotIn('Secret Staged Serum', html)
 
     def test_private_pages_are_noindex(self):
-        for path in ('/wishlist', '/orders', '/admin/executive', '/reset-password', '/login'):
+        for path in ('/cart', '/wishlist', '/orders', '/admin/executive', '/reset-password', '/login'):
             res, html = self.get(path)
             self.assertEqual(res.status_code, 200, path)
             self.assertIn('<meta name="robots" content="noindex" />', html, path)
@@ -109,6 +109,7 @@ class SitemapTest(TestCase):
         self.assertIn(f'<loc>https://shop.test/handbags/{bag.pk}</loc>', xml)
         self.assertNotIn(f'/products/{staged.pk}<', xml)
         self.assertNotIn('/wishlist', xml)
+        self.assertNotIn('/cart', xml)
 
 
 class ManifestTypeTest(TestCase):

@@ -6,6 +6,7 @@ import { PAYMENT_METHOD_LABELS, type PaymentMethod, type Sale, type SalePayment 
 import InlineConfirm from '@/components/InlineConfirm'
 import { apiErrorMessage } from './ExpenseFormModal'
 import ModalShell from './ModalShell'
+import DateTimeInput from '@/components/DateTimeInput'
 
 const inputCls = 'w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring'
 const METHODS = Object.entries(PAYMENT_METHOD_LABELS) as [PaymentMethod, string][]
@@ -58,7 +59,7 @@ function PaymentForm({ initial, maxAmount, submitLabel, onSubmit, onCancel }: {
       </div>
       <div>
         <label htmlFor="pay-when" className="block text-sm font-medium mb-1">Date and time</label>
-        <input id="pay-when" type="datetime-local" required max={toNairobiInput()} className={inputCls}
+        <DateTimeInput id="pay-when" required max={toNairobiInput()} className={inputCls}
           value={form.paid_at} onChange={e => setForm(f => ({ ...f, paid_at: e.target.value }))} />
       </div>
       <div>

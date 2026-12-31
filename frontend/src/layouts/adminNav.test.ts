@@ -9,7 +9,7 @@ const group = (label: string) => {
 const labels = (label: string) => group(label).children.map(c => c.label)
 
 describe('admin sidebar', () => {
-  it('has just the eight top-level links, in order', () => {
+  it('has just the nine top-level links, in order', () => {
     expect(NAV.map(e => e.label)).toEqual([
       'Executive Dashboard',
       'Customer & Order Management',
@@ -18,7 +18,8 @@ describe('admin sidebar', () => {
       'Expense Management',
       'Employees Management',
       'Invoices',
-      'Offers & Banners',
+      'Offers',
+      'Banners',
     ])
   })
 

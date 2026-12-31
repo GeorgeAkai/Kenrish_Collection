@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronLeft, Heart, Package, RefreshCw, Sparkles, Star, WifiOff } from 'lucide-react'
+import { ChevronLeft, ShoppingCart, Package, RefreshCw, Sparkles, Star, WifiOff } from 'lucide-react'
 import api from '@/lib/axios'
 import BuyActions, { type BuyItemType } from '@/components/BuyActions'
 import { StockBadge } from '@/components/CatalogueCard'
@@ -157,7 +157,7 @@ export default function CatalogueDetail({ kind }: { kind: CatalogueKind }) {
             className={`mt-2.5 h-12 rounded-full border flex items-center justify-center gap-2 text-sm font-semibold transition-colors ${
               saved ? 'border-primary bg-gold-tint text-gold-ink' : 'border-border hover:bg-secondary'}`}
           >
-            <Heart size={16} fill={saved ? 'currentColor' : 'none'} />
+            <ShoppingCart size={16} strokeWidth={saved ? 2.5 : 2} />
             {saved ? t('detail.savedWishlist') : t('detail.saveWishlist')}
           </button>
 

@@ -13,6 +13,7 @@ import api from '@/lib/axios'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import type { Reservation, Service } from '@/lib/types'
+import DateInput from '@/components/DateInput'
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -599,8 +600,7 @@ export default function ReservationPage() {
               {/* Date */}
               <div>
                 <label className="block text-sm font-medium mb-1">{t('res.dateLabel')} <span className="text-danger" aria-hidden="true">*</span></label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   min={nairobiDateKey()}
                   className="w-full border border-border rounded-xl px-3 py-2.5 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"

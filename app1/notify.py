@@ -199,10 +199,10 @@ def stock_changed(item, old_qty):
                            .first())
                 if earlier:
                     n = int(earlier.ref_id or 1) + 1
-                    earlier.title = f'{n} wishlist items are back in stock'
+                    earlier.title = f'{n} items in your cart are back in stock'
                     earlier.body = f'Including {item.name}.'
-                    earlier.link = '/wishlist'
-                    earlier.action_label = 'View wishlist'
+                    earlier.link = '/cart'
+                    earlier.action_label = 'View cart'
                     earlier.ref_id = n
                     earlier.save(update_fields=['title', 'body', 'link', 'action_label', 'ref_id'])
                     # Record that this item is covered by the grouped row.

@@ -1,16 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import api from '@/lib/axios'
 import { DAYS, FULL, defaultSchedule, type Day, type Schedule } from '@/lib/schedule'
-import type { Employee } from '@/lib/types'
+import type { Employee, EmployeeServiceLink, Service } from '@/lib/types'
 import { apiErrorMessage } from './ExpenseFormModal'
 import ModalShell from './ModalShell'
+import DateInput from '@/components/DateInput'
 
 const inputCls = 'w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring'
 const DEFAULT_SHIFT = { from: '08:00', to: '17:00' }
 
-/** Add or edit an employee, including the weekly schedule (the off day is simply a day left unticked). */
-export default function EmployeeFormModal({ employee, onClose, onSaved }: {
+type Link = { service: number; commission_rate: string }
+
+/** Add or edit an employee, including the services they do and the weekly schedule
+ *  (the off day is simply a day left unticked). */
+export default function EmployeeFormModal({ employee, services = [], onClose, onSaved }: {
   employee?: Employee
+  /** Salon services to choose from, with their standard commission rates. */
+  services?: Service[]
   onClose: () => void
   onSaved: (employee: Employee) => void
 }) {
@@ -25,12 +31,27 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
     shop: employee?.shop ?? 'both',
   })
   const [schedule, setSchedule] = useState<Schedule>(employee?.schedule ?? defaultSchedule())
+  const [links, setLinks] = useState<Link[]>(() => toLinks(employee?.services ?? []))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   function set<K extends keyof typeof form>(key: K, value: string) {
     setForm(f => ({ ...f, [key]: value }))
   }
+
+  function toggleService(id: number) {
+    setLinks(ls => ls.some(l => l.service === id) ? ls.filter(l => l.service !== id) : [...ls, { service: id, commission_rate: '' }])
+  }
+
+  function setOwnRate(id: number, rate: string) {
+    setLinks(ls => ls.map(l => l.service === id ? { ...l, commission_rate: rate } : l))
+  }
+
+  const servicesBody = links.map(l => ({ service: l.service, commission_rate: l.commission_rate === '' ? null : l.commission_rate }))
+  const isCommission = form.pay_type === 'commission'
+  const noRate = isCommission
+    ? services.filter(s => links.some(l => l.service === s.id && l.commission_rate === '') && !s.commission_rate)
+    : []
 
   function toggleDay(day: Day) {
     setSchedule(s => ({ ...s, [day]: s[day] ? null : { ...DEFAULT_SHIFT } }))
@@ -52,6 +73,7 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
     if (form.pay_type !== employee.pay_type) changes.pay_type = form.pay_type
     if (form.shop !== employee.shop) changes.shop = form.shop
     if (JSON.stringify(schedule) !== JSON.stringify(employee.schedule)) changes.schedule = schedule
+    if (JSON.stringify(sortLinks(links)) !== JSON.stringify(sortLinks(toLinks(employee.services ?? [])))) changes.services = servicesBody
   }
 
   async function submit(e: FormEvent) {
@@ -62,7 +84,7 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
       const { data } = employee
         ? await api.patch(`/admin/employees/${employee.id}/`, changes)
         : await api.post('/admin/employees/', {
-          ...form, end_date: form.end_date || null, schedule,
+          ...form, end_date: form.end_date || null, schedule, services: servicesBody,
           monthly_salary: form.pay_type === 'commission' ? '0' : form.monthly_salary,
         })
       onSaved(data)
@@ -93,11 +115,11 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="emp-start" className="block text-sm font-medium mb-1">Start date</label>
-            <input id="emp-start" type="date" required className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />
+            <DateInput id="emp-start" required className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />
           </div>
           <div>
             <label htmlFor="emp-end" className="block text-sm font-medium mb-1">Last day <span className="font-normal text-muted-foreground">(leave blank if still employed)</span></label>
-            <input id="emp-end" type="date" min={form.start_date || undefined} className={inputCls} value={form.end_date} onChange={e => set('end_date', e.target.value)} />
+            <DateInput id="emp-end" min={form.start_date || undefined} className={inputCls} value={form.end_date} onChange={e => set('end_date', e.target.value)} />
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -115,7 +137,8 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
             </div>
           ) : (
             <p className="text-xs text-muted-foreground self-end pb-2">
-              Earns each service's commission rate (set on the Services page) for the services they do. No salary is posted.
+              Earns a commission on each service they do: their own rate where you set one below, otherwise the
+              service's standard rate. No salary is posted.
             </p>
           )}
         </div>
@@ -129,6 +152,47 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
             </select>
           </div>
         </div>
+
+        {form.shop !== 'fashion' && services.length > 0 && (
+          <fieldset className="border rounded-md p-3">
+            <legend className="px-1 text-sm font-medium">Services they do</legend>
+            <p className="text-xs text-muted-foreground mb-2">
+              Only the people ticked for a service can be picked when it is recorded.
+              {isCommission && ' Leave "Their rate" blank to use the service\'s standard rate.'}
+            </p>
+            <ul className="space-y-1.5">
+              {services.map(s => {
+                const link = links.find(l => l.service === s.id)
+                return (
+                  <li key={s.id} className="flex items-center gap-3 text-sm min-h-9">
+                    <label className="flex items-center gap-2 flex-1 min-w-0">
+                      <input type="checkbox" checked={!!link} onChange={() => toggleService(s.id)} />
+                      <span className="truncate">{s.name}</span>
+                      <span className="text-xs text-muted-foreground shrink-0">
+                        {s.commission_rate ? `standard ${Number(s.commission_rate)}%` : 'no standard rate'}
+                      </span>
+                    </label>
+                    {link && isCommission && (
+                      <span className="flex items-center gap-1 shrink-0">
+                        <input type="number" min="0" max="100" step="any" aria-label={`Their commission rate for ${s.name}`}
+                          placeholder={s.commission_rate ? String(Number(s.commission_rate)) : '-'}
+                          className="w-20 border rounded px-2 py-1 text-sm bg-background"
+                          value={link.commission_rate} onChange={e => setOwnRate(s.id, e.target.value)} />
+                        <span className="text-muted-foreground">%</span>
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {noRate.length > 0 && (
+              <p className="text-xs text-amber-700 dark:text-amber-400 mt-2">
+                {noRate.map(s => s.name).join(', ')} {noRate.length === 1 ? 'has' : 'have'} no rate, so they would earn
+                nothing for {noRate.length === 1 ? 'it' : 'them'}. Enter their rate, or set a standard rate on the Services page.
+              </p>
+            )}
+          </fieldset>
+        )}
 
         <fieldset className="border rounded-md p-3">
           <legend className="px-1 text-sm font-medium">Weekly schedule</legend>
@@ -161,4 +225,12 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
       </form>
     </ModalShell>
   )
+}
+
+function toLinks(services: EmployeeServiceLink[]): Link[] {
+  return services.map(s => ({ service: s.service, commission_rate: s.commission_rate == null ? '' : String(Number(s.commission_rate)) }))
+}
+
+function sortLinks(links: Link[]) {
+  return [...links].sort((a, b) => a.service - b.service)
 }

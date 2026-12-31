@@ -365,6 +365,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Tell the browser which theme is on, so its own parts of form controls (the date and time
+   picker icons, select menus, scrollbars) are drawn light or dark to match. */
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
 main {
   animation: fadeIn 0.25s ease;
 }

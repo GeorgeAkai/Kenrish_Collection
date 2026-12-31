@@ -8,7 +8,7 @@ import { LOGO_URL } from '@/lib/brand'
 import NotificationBell from '@/components/notifications/NotificationBell'
 import {
   Package, ShoppingBag, Shirt, Warehouse,
-  Scissors, Image, Tag, Users, FileText, LogOut, Menu, X,
+  Scissors, Image, Tag, Megaphone, Users, FileText, LogOut, Menu, X,
   Sun, Moon, ChevronRight, ChevronDown, CalendarCheck, ClipboardList, Settings2, PackagePlus,
   TrendingUp, ArrowRight, BarChart3, Receipt, Tags, Activity, MessageSquareQuote, Wallet, UserRoundCog, Contact,
 } from 'lucide-react'
@@ -61,7 +61,8 @@ export const NAV: NavEntry[] = [
   { kind: 'leaf', to: '/admin/expenses', label: 'Expense Management', icon: Wallet },
   { kind: 'leaf', to: '/admin/employees', label: 'Employees Management', icon: UserRoundCog },
   { kind: 'leaf', to: '/admin/invoices', label: 'Invoices', icon: FileText },
-  { kind: 'leaf', to: '/admin/offers', label: 'Offers & Banners', icon: Tag },
+  { kind: 'leaf', to: '/admin/offers', label: 'Offers', icon: Tag },
+  { kind: 'leaf', to: '/admin/banners', label: 'Banners', icon: Megaphone },
 ]
 
 const PAGE_TITLES: Record<string, string> = {
@@ -83,7 +84,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/reservations': 'Reservations',
   '/admin/slot-config': 'Service Time Settings',
   '/admin/gallery': 'Gallery',
-  '/admin/offers': 'Offers & Banners',
+  '/admin/offers': 'Offers',
+  '/admin/banners': 'Banners',
   '/admin/reviews': 'Customer Reviews',
   '/admin/users': 'Users',
   '/admin/users/activity': 'Activity Logs',

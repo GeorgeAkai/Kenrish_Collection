@@ -7,7 +7,7 @@ import api from '@/lib/axios'
 import { useLanguage } from '@/contexts/LanguageContext'
 import UpcomingAppointmentAlert from '@/components/notifications/UpcomingAppointmentAlert'
 import {
-  Camera, Heart, ShoppingBag, CalendarDays, Lock, Sun, Moon, Trash2, User, AlertTriangle, Check,
+  Camera, ShoppingCart, ShoppingBag, CalendarDays, Lock, Sun, Moon, Trash2, User, AlertTriangle, Check,
 } from 'lucide-react'
 
 interface Profile {
@@ -168,7 +168,7 @@ export default function ProfilePage() {
       {/* ── Quick Links ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
         {[
-          { to: '/wishlist', icon: <Heart size={18} />, label: t('nav.wishlist'), desc: t('profile.wishlistDesc') },
+          { to: '/cart', icon: <ShoppingCart size={18} />, label: t('nav.wishlist'), desc: t('profile.wishlistDesc') },
           { to: '/orders', icon: <ShoppingBag size={18} />, label: t('nav.orders'), desc: t('profile.ordersDesc') },
           { to: '/beauty/reservations', icon: <CalendarDays size={18} />, label: t('profile.bookings'), desc: t('profile.bookingsDesc') },
           { to: '/change-password', icon: <Lock size={18} />, label: t('nav.changePassword'), desc: t('profile.passwordDesc') },

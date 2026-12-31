@@ -321,7 +321,7 @@ class ServiceSale(models.Model):
         if not earns:
             self.commission_rate = None
         elif self.commission_rate is None and self.service is not None:
-            self.commission_rate = self.service.commission_rate
+            self.commission_rate = self.worker.rate_for(self.service)
         rate = self.commission_rate if earns else None
         self.commission_amount = (Decimal(self.amount) * rate / 100).quantize(Decimal('0.01'), ROUND_HALF_UP) \
             if rate else Decimal('0.00')
@@ -646,6 +646,8 @@ class Employee(models.Model):
     pay_type = models.CharField(max_length=10, choices=PAY_TYPES, default='salary')
     shop = models.CharField(max_length=10, choices=SHOP_CHOICES, default='both')
     schedule = models.JSONField(default=default_schedule)
+    # The salon services they do, each optionally with their own commission rate (see EmployeeService).
+    services = models.ManyToManyField(Service, through='EmployeeService', blank=True, related_name='workers')
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -655,12 +657,40 @@ class Employee(models.Model):
     def __str__(self):
         return self.name
 
+    def does(self, service):
+        """Whether they can be credited with this service. Nobody's services set yet = any service (older records)."""
+        links = self.service_links.all()
+        return not links or any(link.service_id == service.pk for link in links)
+
+    def rate_for(self, service):
+        """Their commission percent for this service: their own rate if set, else the service's standard rate."""
+        for link in self.service_links.all():
+            if link.service_id == service.pk and link.commission_rate is not None:
+                return link.commission_rate
+        return service.commission_rate
+
     def is_active_on(self, day):
         return self.start_date <= day and (self.end_date is None or day <= self.end_date)
 
     @property
     def off_days(self):
         return [d for d in WEEKDAYS if not self.schedule.get(d)]
+
+
+class EmployeeService(models.Model):
+    """A salon service an employee does. commission_rate is their own percent for it (a senior stylist may earn
+    more than a junior one); null means the service's standard rate. Only matters for commission workers."""
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='service_links')
+    service = models.ForeignKey(Service, on_delete=models.CASCADE, related_name='employee_links')
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
+                                          validators=[MinValueValidator(0), MaxValueValidator(100)])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['employee', 'service'], name='unique_employee_service')]
+        ordering = ['service__name']
+
+    def __str__(self):
+        return f'{self.employee.name}: {self.service.name}'
 
 
 # What an expense can be filed under. 'Stock Purchase' is written by add_stock and stays valid for old rows.

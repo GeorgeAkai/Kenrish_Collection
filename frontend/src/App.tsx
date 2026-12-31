@@ -58,6 +58,7 @@ const AdminCustomerProfilePage = lazyPage(() => import('@/pages/admin/AdminCusto
 const AdminServicesPage = lazyPage(() => import('@/pages/admin/AdminServicesPage'))
 const AdminGalleryPage = lazyPage(() => import('@/pages/admin/AdminGalleryPage'))
 const AdminOffersPage = lazyPage(() => import('@/pages/admin/AdminOffersPage'))
+const AdminBannersPage = lazyPage(() => import('@/pages/admin/AdminBannersPage'))
 const AdminUsersPage = lazyPage(() => import('@/pages/admin/AdminUsersPage'))
 const AdminInvoicesPage = lazyPage(() => import('@/pages/admin/AdminInvoicesPage'))
 const AdminReservationsPage = lazyPage(() => import('@/pages/admin/AdminReservationsPage'))
@@ -109,7 +110,8 @@ export default function App() {
           <Route path="/fashion" element={<FashionPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/wishlist" element={<WishlistPage />} />
+            <Route path="/cart" element={<WishlistPage />} />
+            <Route path="/wishlist" element={<Navigate to="/cart" replace />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/change-password" element={<ChangePasswordPage />} />
           </Route>
@@ -127,6 +129,7 @@ export default function App() {
             <Route path="/admin/services" element={<AdminServicesPage />} />
             <Route path="/admin/gallery" element={<AdminGalleryPage />} />
             <Route path="/admin/offers" element={<AdminOffersPage />} />
+            <Route path="/admin/banners" element={<AdminBannersPage />} />
             <Route path="/admin/reviews" element={<AdminReviewsPage />} />
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/users/activity" element={<AdminActivityLogsPage />} />

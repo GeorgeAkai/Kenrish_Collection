@@ -47,7 +47,7 @@ STATIC_PAGES = {
 }
 
 # Pages for signed-in users or staff: never indexed.
-PRIVATE_PREFIXES = ('/admin', '/profile', '/wishlist', '/orders', '/change-password',
+PRIVATE_PREFIXES = ('/admin', '/profile', '/cart', '/wishlist', '/orders', '/change-password',
                     '/reset-password', '/forgot-password', '/login', '/signup')
 
 DETAIL_ROUTES = {

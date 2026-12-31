@@ -41,7 +41,7 @@ export const STATIC_PAGES: Record<string, [title: string | null, description: st
 
 const PRIVATE_PAGES: Record<string, string> = {
   '/login': 'Sign in', '/signup': 'Create an account', '/forgot-password': 'Reset your password',
-  '/reset-password': 'Choose a new password', '/profile': 'My profile', '/wishlist': 'My wishlist',
+  '/reset-password': 'Choose a new password', '/profile': 'My profile', '/cart': 'My cart',
   '/orders': 'My orders', '/change-password': 'Change password', '/admin': 'Admin',
 }
 

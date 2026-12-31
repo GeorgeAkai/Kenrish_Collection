@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/lib/axios'
 import { toNairobiInput } from '@/lib/utils'
+import { formatDMY } from '@/lib/dateInput'
 import type { InventoryItem, InventorySummary, Sale } from '@/lib/types'
 import AdminInventoryPage from './AdminInventoryPage'
 
@@ -73,7 +74,7 @@ describe('AdminInventoryPage as a dashboard', () => {
     expect(await screen.findByRole('heading', { name: /record sale/i })).toBeInTheDocument()
     expect(screen.getByPlaceholderText(/select or search an item/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/payment/i)).toHaveValue('cash')
-    expect(screen.getByLabelText(/date and time/i)).toHaveValue(toNairobiInput())
+    expect(screen.getByLabelText(/date and time/i)).toHaveValue(formatDMY(toNairobiInput()))
     await userEvent.click(screen.getByRole('link', { name: /inventory/i }))
     expect(await screen.findByRole('link', { name: /sales history/i })).toBeInTheDocument()
   })

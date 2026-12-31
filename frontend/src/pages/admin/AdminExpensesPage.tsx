@@ -11,6 +11,7 @@ import RecurringExpenseFormModal from '@/components/admin/RecurringExpenseFormMo
 import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
 import { useToast } from '@/contexts/ToastContext'
+import DateInput from '@/components/DateInput'
 
 const SHOP_LABEL: Record<string, string> = { beauty: 'Beauty', fashion: 'Fashion' }
 const iconBtn = 'w-8 h-8 flex items-center justify-center rounded-lg border hover:bg-muted transition-colors'
@@ -115,8 +116,8 @@ export default function AdminExpensesPage({ shop }: { shop?: ExpenseShop }) {
           <option value="">All categories</option>
           {categoriesForShop(shop).map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-        <input type="date" aria-label="From date" className={filterCls} value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-        <input type="date" aria-label="To date" className={filterCls} value={dateTo} onChange={e => setDateTo(e.target.value)} />
+        <DateInput aria-label="From date" className={filterCls} value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+        <DateInput aria-label="To date" className={filterCls} value={dateTo} onChange={e => setDateTo(e.target.value)} />
       </div>
 
       <ul className="space-y-2">

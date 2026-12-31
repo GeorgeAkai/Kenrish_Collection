@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/lib/axios'
 import { nairobiDateKey } from '@/lib/utils'
+import { formatDMY } from '@/lib/dateInput'
 import type { Expense } from '@/lib/types'
 import ExpenseFormModal from './ExpenseFormModal'
 
@@ -47,12 +48,14 @@ describe('ExpenseFormModal', () => {
     })
   })
 
-  it('asks for the total price when a bale is bought, and defaults the date to today without allowing the future', () => {
+  it('asks for the total price when a bale is bought, and defaults the date to today without allowing the future', async () => {
     render(<ExpenseFormModal shop="fashion" onClose={vi.fn()} onSaved={vi.fn()} />)
     expect(screen.getByLabelText(/amount \(total price if a bale\)/i)).toBeInTheDocument()
     const date = screen.getByLabelText(/date purchased/i)
-    expect(date).toHaveValue(nairobiDateKey())
-    expect(date).toHaveAttribute('max', nairobiDateKey())
+    expect(date).toHaveValue(formatDMY(nairobiDateKey()))
+    await userEvent.clear(date)
+    await userEvent.type(date, '01/01/2999')
+    expect(date).toBeInvalid()
   })
 
   it('in the all-shops view lets the admin choose Beauty, Fashion or Shared', async () => {

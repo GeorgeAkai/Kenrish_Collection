@@ -68,8 +68,9 @@ describe('getAdminPageTitle', () => {
     expect(getAdminPageTitle('/admin/gallery')).toBe('Gallery')
   })
 
-  it('returns "Offers & Banners" for /admin/offers', () => {
-    expect(getAdminPageTitle('/admin/offers')).toBe('Offers & Banners')
+  it('gives Offers and Banners their own titles', () => {
+    expect(getAdminPageTitle('/admin/offers')).toBe('Offers')
+    expect(getAdminPageTitle('/admin/banners')).toBe('Banners')
   })
 
   it('returns "Users" for /admin/users', () => {

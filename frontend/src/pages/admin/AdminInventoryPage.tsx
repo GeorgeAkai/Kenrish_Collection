@@ -10,6 +10,7 @@ import SalePaymentsModal, { SaleStatusBadges } from '@/components/admin/SalePaym
 import InventoryDashboard from '@/components/admin/InventoryDashboard'
 import PriceRangeHint from '@/components/admin/PriceRangeHint'
 import { PAYMENT_METHOD_LABELS, type InventoryItem, type PaymentMethod, type Sale, type SaleBalances } from '@/lib/types'
+import DateTimeInput from '@/components/DateTimeInput'
 
 // A function, so the date starts at "now" each time the form is opened or reset.
 const emptySaleForm = () => ({
@@ -679,7 +680,7 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
               </div>
               <div>
                 <label htmlFor="sale-when" className="block text-sm font-medium mb-1">Date and time</label>
-                <input id="sale-when" type="datetime-local" required max={toNairobiInput()}
+                <DateTimeInput id="sale-when" required max={toNairobiInput()}
                   className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                   value={saleForm.sold_at} onChange={e => setSaleForm(f => ({ ...f, sold_at: e.target.value }))} />
               </div>

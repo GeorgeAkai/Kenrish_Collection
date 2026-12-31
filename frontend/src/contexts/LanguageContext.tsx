@@ -52,3 +52,9 @@ export function useLanguage() {
   if (!ctx) throw new Error('useLanguage must be used within LanguageProvider')
   return ctx
 }
+
+/** Like useLanguage, but null outside a LanguageProvider (shared widgets that also render in bare tests). */
+// eslint-disable-next-line react-refresh/only-export-components -- a hook beside its provider, like useLanguage
+export function useOptionalLanguage() {
+  return useContext(LanguageContext)
+}

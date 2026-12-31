@@ -196,10 +196,21 @@ export interface Employee {
   pay_type: 'salary' | 'commission'
   shop: 'beauty' | 'fashion' | 'both'
   schedule: import('./schedule').Schedule
+  /** salon services they do; an empty list means any service */
+  services?: EmployeeServiceLink[]
   off_days: import('./schedule').Day[]
   is_active: boolean
   works_today: boolean
   created_at: string
+}
+
+export interface EmployeeServiceLink {
+  service: number
+  service_name: string
+  /** the service's standard commission percent */
+  standard_rate: string | null
+  /** this employee's own percent; null = the standard rate */
+  commission_rate: string | null
 }
 
 export interface EmployeeShiftCard {

@@ -12,7 +12,7 @@ from app1.models import (
     Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
     InventoryTransaction, Sale, SalePayment, CashFlow, Expense, UserProfile,
     Invoice, InvoiceItem, Reservation, Order, OrderItem, SlotConfiguration,
-    ClothesCategory, ServiceSale, ActivityLog, CustomerReview, SaleEdit, AuditEntry, RecurringExpense, Employee, WEEKDAYS, default_schedule, EXPENSE_CATEGORIES,
+    ClothesCategory, ServiceSale, ActivityLog, CustomerReview, SaleEdit, AuditEntry, RecurringExpense, Employee, EmployeeService, WEEKDAYS, default_schedule, EXPENSE_CATEGORIES,
 )
 
 
@@ -540,8 +540,21 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
 _HHMM = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
 
 
+class EmployeeServiceSerializer(serializers.ModelSerializer):
+    """One service an employee does. commission_rate is their own percent; null = the service's standard rate."""
+    service_name = serializers.CharField(source='service.name', read_only=True)
+    standard_rate = serializers.DecimalField(source='service.commission_rate', max_digits=5, decimal_places=2, read_only=True)
+    commission_rate = serializers.DecimalField(max_digits=5, decimal_places=2, required=False, allow_null=True,
+                                               min_value=0, max_value=100)
+
+    class Meta:
+        model = EmployeeService
+        fields = ['service', 'service_name', 'standard_rate', 'commission_rate']
+
+
 class EmployeeSerializer(serializers.ModelSerializer):
     off_days = serializers.ListField(read_only=True)
+    services = EmployeeServiceSerializer(source='service_links', many=True, required=False)
     is_active = serializers.SerializerMethodField()
     works_today = serializers.SerializerMethodField()
     schedule = serializers.JSONField(required=False, allow_null=True)
@@ -549,8 +562,35 @@ class EmployeeSerializer(serializers.ModelSerializer):
     class Meta:
         model = Employee
         fields = ['id', 'name', 'phone', 'email', 'start_date', 'end_date', 'monthly_salary', 'pay_type', 'shop',
-                  'schedule', 'off_days', 'is_active', 'works_today', 'created_at']
+                  'schedule', 'services', 'off_days', 'is_active', 'works_today', 'created_at']
         read_only_fields = ['created_at']
+
+    def validate_services(self, value):
+        ids = [link['service'].pk for link in value]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError('Each service can only be listed once.')
+        return value
+
+    def create(self, validated_data):
+        links = validated_data.pop('service_links', [])
+        employee = super().create(validated_data)
+        self._save_services(employee, links)
+        return employee
+
+    def update(self, instance, validated_data):
+        links = validated_data.pop('service_links', None)
+        employee = super().update(instance, validated_data)
+        if links is not None:  # left out of a PATCH = keep their services as they are
+            self._save_services(employee, links)
+        return employee
+
+    @staticmethod
+    def _save_services(employee, links):
+        employee.service_links.all().delete()
+        EmployeeService.objects.bulk_create(
+            EmployeeService(employee=employee, service=link['service'], commission_rate=link.get('commission_rate'))
+            for link in links
+        )
 
     def get_is_active(self, obj):
         return obj.is_active_on(timezone.localdate())
@@ -642,6 +682,12 @@ class ServiceSaleSerializer(serializers.ModelSerializer):
             attrs['service_name'] = service.name
         if attrs.get('amount') is not None and attrs['amount'] <= 0:
             raise serializers.ValidationError({'amount': 'Amount must be greater than zero.'})
+        worker = attrs.get('worker', getattr(self.instance, 'worker', None))
+        # Only checked when the worker or service is being set, so editing an old sale's notes never fails.
+        if worker and service and ('worker' in attrs or 'service' in attrs) and not worker.does(service):
+            raise serializers.ValidationError({'worker': (
+                f"{worker.name} isn't set up to do {service.name}. Add it to their services on the "
+                f"Employees page, or pick someone else.")})
         return attrs
 
 

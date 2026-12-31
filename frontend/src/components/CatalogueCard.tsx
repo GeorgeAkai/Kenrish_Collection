@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Heart, Star, Sparkles } from 'lucide-react'
+import { ShoppingCart, Star, Sparkles } from 'lucide-react'
 import { formatPriceRange } from '@/lib/utils'
 import { useLanguage } from '@/contexts/LanguageContext'
 
@@ -57,7 +57,7 @@ export default function CatalogueCard({ item, href, onWishlist, inWishlist, cate
           aria-label={inWishlist ? t('card.removeWishlist', { name: item.name }) : t('card.addWishlist', { name: item.name })}
           aria-pressed={!!inWishlist}
         >
-          <Heart size={16} strokeWidth={1.75} fill={inWishlist ? 'currentColor' : 'none'} />
+          <ShoppingCart size={16} strokeWidth={inWishlist ? 2.5 : 1.75} />
         </button>
       )}
 

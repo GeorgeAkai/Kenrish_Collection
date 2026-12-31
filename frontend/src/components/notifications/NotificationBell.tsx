@@ -254,7 +254,7 @@ export default function NotificationBell({ audience = 'customer', className = ''
                 <p className="text-[13px] text-muted-foreground mt-1">
                   {audience === 'admin'
                     ? 'New bookings, orders and stock alerts will show here.'
-                    : 'Booking updates and wishlist restocks will show here.'}
+                    : 'Booking updates and cart restocks will show here.'}
                 </p>
               </div>
             ) : (

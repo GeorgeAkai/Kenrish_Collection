@@ -63,4 +63,28 @@ describe('AdminServiceSalesPage commission', () => {
     await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/service-sales/', expect.objectContaining({ service: 3, worker: 6 })))
   })
+
+  it('only offers the staff who do the chosen service, and uses their own rate', async () => {
+    const jane = { ...emp(5, 'Jane', 'commission'), services: [
+      { service: 2, service_name: 'Hair Cuts', standard_rate: '40.00', commission_rate: '45.00' }] }
+    const mary = emp(6, 'Mary', 'salary')   // no services listed: can do any service
+    const akinyi = { ...emp(7, 'Akinyi', 'commission'), services: [
+      { service: 3, service_name: 'Facial', standard_rate: null, commission_rate: '30.00' }] }
+    const base = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (url: string) =>
+      url === '/admin/employees/' ? { data: [jane, mary, akinyi] } : base(url))
+    renderPage()
+    await screen.findAllByText('Mercy')
+    await userEvent.click(screen.getByRole('button', { name: /record sale/i }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /^service/i }), '2')            // Hair Cuts
+    const names = () => within(screen.getByLabelText(/done by/i)).getAllByRole('option').map(o => o.textContent)
+    expect(names()).toEqual(['Not recorded', 'Jane (commission)', 'Mary'])
+    await userEvent.selectOptions(screen.getByLabelText(/done by/i), '5')
+    expect(screen.getByText(/Commission: KES\s?450.*\(45%\)/)).toBeInTheDocument()
+
+    // Switching to a service Jane doesn't do takes her off the sale.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /^service/i }), '3')            // Facial
+    expect(screen.getByLabelText(/done by/i)).toHaveValue('')
+    expect(names()).toEqual(['Not recorded', 'Mary', 'Akinyi (commission)'])
+  })
 })

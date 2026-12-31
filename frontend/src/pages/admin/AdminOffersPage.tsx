@@ -6,8 +6,6 @@ import type { Offer } from '@/lib/types'
 import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
 import FileDropZone from '@/components/admin/FileDropZone'
-import HolidayBannerManager from '@/components/admin/HolidayBannerManager'
-import AnnouncementEditor from '@/components/admin/AnnouncementEditor'
 
 export default function AdminOffersPage() {
   const del = useConfirm<number>()
@@ -51,13 +49,7 @@ export default function AdminOffersPage() {
 
   return (
     <div>
-      <AnnouncementEditor />
-
-      <div className="pt-8 mt-8 border-t border-border">
-        <HolidayBannerManager />
-      </div>
-
-      <div className="flex items-center justify-between mb-6 pt-8 border-t border-border">
+      <div className="flex items-center justify-between mb-6">
         <h2 className="text-xl font-semibold">Offers</h2>
         <button onClick={() => { setShowForm(true); setError('') }}
           className="bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium hover:bg-primary/90">

@@ -21,7 +21,7 @@ describe('routeMeta', () => {
     expect(routeMeta('/about/')).toEqual(routeMeta('/about'))
   })
   it('marks account and admin pages noindex', () => {
-    expect(routeMeta('/wishlist').noindex).toBe(true)
+    expect(routeMeta('/cart').noindex).toBe(true)
     expect(routeMeta('/admin/inventory/sales').noindex).toBe(true)
   })
   it('gives detail pages their section until the item loads', () => {

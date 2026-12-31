@@ -4,6 +4,7 @@ import api from '@/lib/axios'
 import { useAdminQuery, useInvalidateAdmin } from '@/lib/adminQuery'
 import { useToast } from '@/contexts/ToastContext'
 import type { Announcement } from '@/lib/notifications'
+import DateTimeInput from '@/components/DateTimeInput'
 
 const EMPTY = { message: '', tone: 'gold' as Announcement['tone'], link_label: '', link_url: '', starts_at: '', ends_at: '', dismissible: true }
 
@@ -101,11 +102,11 @@ export default function AnnouncementEditor() {
         </label>
         <label className="text-sm font-medium">
           Starts <span className="font-normal text-muted-foreground">(blank = now)</span>
-          <input type="datetime-local" className="input-field mt-1" value={form.starts_at} onChange={e => setForm(f => ({ ...f, starts_at: e.target.value }))} />
+          <DateTimeInput className="input-field mt-1" value={form.starts_at} onChange={e => setForm(f => ({ ...f, starts_at: e.target.value }))} />
         </label>
         <label className="text-sm font-medium">
           Ends <span className="font-normal text-muted-foreground">(blank = until turned off)</span>
-          <input type="datetime-local" className="input-field mt-1" value={form.ends_at} onChange={e => setForm(f => ({ ...f, ends_at: e.target.value }))} />
+          <DateTimeInput className="input-field mt-1" value={form.ends_at} onChange={e => setForm(f => ({ ...f, ends_at: e.target.value }))} />
         </label>
 
         {preview && (

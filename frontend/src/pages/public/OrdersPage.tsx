@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronUp, ShoppingBag, Scissors, Shirt } from 'lucide-react'
+import { ChevronDown, ChevronUp, ShoppingBag, ShoppingCart, Scissors, Shirt } from 'lucide-react'
 import api from '@/lib/axios'
 import { formatKES, formatDateTime } from '@/lib/utils'
 import type { Order, OrderStatus } from '@/lib/types'
@@ -63,8 +63,8 @@ export default function OrdersPage() {
     <div className="max-w-3xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">{t('nav.orders')}</h1>
-        <Link to="/wishlist" className="flex items-center gap-1.5 text-sm text-primary hover:underline">
-          <ShoppingBag size={14} /> {t('nav.wishlist')}
+        <Link to="/cart" className="flex items-center gap-1.5 text-sm text-primary hover:underline">
+          <ShoppingCart size={14} /> {t('nav.wishlist')}
         </Link>
       </div>
 

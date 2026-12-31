@@ -4,6 +4,7 @@ import { useAdminQuery } from '@/lib/adminQuery'
 import { formatDateTime, toNairobiInput, fromNairobiInput } from '@/lib/utils'
 import { PAYMENT_METHOD_LABELS, type PaymentMethod, type Sale } from '@/lib/types'
 import ModalShell from './ModalShell'
+import DateTimeInput from '@/components/DateTimeInput'
 
 interface EditRecord {
   id: number
@@ -97,7 +98,7 @@ export default function EditSaleModal({ sale, onClose, onSaved }: {
         </div>
         <div>
           <label htmlFor="edit-sale-when" className="block text-sm font-medium mb-1">Date and time of sale</label>
-          <input id="edit-sale-when" type="datetime-local" className={inputCls} value={form.sold_at} required
+          <DateTimeInput id="edit-sale-when" className={inputCls} value={form.sold_at} required
             max={toNairobiInput()} onChange={e => setForm(f => ({ ...f, sold_at: e.target.value }))} />
         </div>
         <div>

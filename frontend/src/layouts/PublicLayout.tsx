@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import {
-  Menu, X, Sun, Moon, Heart, MapPin, Phone, Clock, Search, ChevronRight, ChevronDown,
+  Menu, X, Sun, Moon, ShoppingCart, MapPin, Phone, Clock, Search, ChevronRight, ChevronDown,
   UserRound, ClipboardList, KeyRound, LogOut, ShieldCheck, CalendarDays,
   ShoppingBag, Images, Info, Package, Shirt,
 } from 'lucide-react'
@@ -201,8 +201,8 @@ function MobileDrawer({ onClose, wishCount, hasOffers }: { onClose: () => void; 
           <p className={group}>{t('nav.yourAccount')}</p>
           {isAuthenticated ? (
             <>
-              <Link to="/wishlist" className={row}>
-                <Heart size={18} strokeWidth={1.75} className="text-muted-foreground" />
+              <Link to="/cart" className={row}>
+                <ShoppingCart size={18} strokeWidth={1.75} className="text-muted-foreground" />
                 <span className="flex-1">{t('nav.wishlist')}</span>
                 {wishCount > 0 && <span className="min-w-6 h-6 px-2 rounded-full bg-primary text-primary-foreground text-xs font-bold leading-6 text-center">{wishCount}</span>}
               </Link>
@@ -336,8 +336,8 @@ export default function PublicLayout() {
           <div className="flex-1 max-w-2xl"><SearchForm /></div>
           <div className="flex items-center gap-2 ml-auto">
             {isAuthenticated && <NotificationBell />}
-            <Link to="/wishlist" className={iconBtn} aria-label={`${t('nav.wishlist')}${wishCount ? `, ${wishCount}` : ''}`}>
-              <Heart size={19} strokeWidth={1.75} />
+            <Link to="/cart" className={iconBtn} aria-label={`${t('nav.wishlist')}${wishCount ? `, ${wishCount}` : ''}`}>
+              <ShoppingCart size={19} strokeWidth={1.75} />
               <CountBubble n={wishCount} />
             </Link>
             {isAuthenticated ? (
@@ -389,8 +389,8 @@ export default function PublicLayout() {
             {searchOpen ? <X size={20} strokeWidth={1.75} /> : <Search size={20} strokeWidth={1.75} />}
           </button>
           {isAuthenticated && <NotificationBell />}
-          <Link to="/wishlist" className={iconBtn} aria-label={`${t('nav.wishlist')}${wishCount ? `, ${wishCount}` : ''}`}>
-            <Heart size={20} strokeWidth={1.75} />
+          <Link to="/cart" className={iconBtn} aria-label={`${t('nav.wishlist')}${wishCount ? `, ${wishCount}` : ''}`}>
+            <ShoppingCart size={20} strokeWidth={1.75} />
             <CountBubble n={wishCount} />
           </Link>
           <button className={iconBtn} onClick={() => setMenuOpen(true)} aria-label={t('nav.menu')} aria-expanded={menuOpen}>
