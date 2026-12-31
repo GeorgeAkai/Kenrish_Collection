@@ -41,6 +41,7 @@ const cases: Case[] = [
     data: {
       '/admin/offers/': [{ id: 1, name: 'Eid Special', description: 'd', offer_price: '999.00', image: null, created_at: when }],
       '/admin/holiday-banners/': [],
+      '/admin/announcements/': [],
     },
   },
   {
