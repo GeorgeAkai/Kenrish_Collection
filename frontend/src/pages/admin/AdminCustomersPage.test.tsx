@@ -114,4 +114,15 @@ describe('AdminCustomersPage', () => {
     renderPage()
     expect(await screen.findByText(/no customers yet/i)).toBeInTheDocument()
   })
+
+  it('the Owes money tab lists only people with a balance, showing what they owe', async () => {
+    rows[2] = { ...rows[2], owed: '4000.00' }
+    renderPage()
+    await loaded()
+    await userEvent.click(screen.getByRole('tab', { name: /owes money/i }))
+    const items = listRows()
+    expect(items).toHaveLength(1)
+    expect(within(items[0]).getByText('Peter')).toBeInTheDocument()
+    expect(within(items[0]).getByText(/owes kes\s?4,000/i)).toBeInTheDocument()
+  })
 })

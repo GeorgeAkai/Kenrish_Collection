@@ -236,6 +236,8 @@ export interface CustomerRow {
   phone: string
   user_id: number | null
   spend: string
+  /** money still owed on credit or installment sales */
+  owed?: string
   purchases: number
   /** YYYY-MM-DD */
   last_purchase: string | null
@@ -279,6 +281,13 @@ export interface CustomerProfile {
   timeline: TimelineEvent[]
   /** null for walk-ins (no account) */
   wishlist: { type: 'product' | 'handbag' | 'clothes'; id: number; name: string; price: string }[] | null
+  /** product sales: paid vs owed (credit and installments), and the sales still open */
+  credit: {
+    bought: string
+    paid: string
+    owed: string
+    open_sales: { id: number; item: string; quantity: number; date: string; total: string; paid: string; balance: string; collected: boolean; kind?: 'product' | 'service' }[]
+  }
 }
 
 export interface InventorySummary {

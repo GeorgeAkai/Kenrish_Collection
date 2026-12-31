@@ -137,16 +137,16 @@ describe('AdminCustomerProfilePage', () => {
   it('shows the wishlist for registered customers and explains its absence for walk-ins', async () => {
     profile = registered
     const { unmount } = renderAt('/admin/customers/customer/2')
-    await userEvent.click(await screen.findByRole('tab', { name: /wishlist/i }))
-    const list = screen.getByRole('list', { name: /wishlist/i })
+    await userEvent.click(await screen.findByRole('tab', { name: /cart/i }))
+    const list = screen.getByRole('list', { name: /cart/i })
     expect(within(list).getByText('Denim Jacket')).toBeInTheDocument()
     expect(within(list).getByText('KES 1,200.00')).toBeInTheDocument()
     unmount()
 
     profile = walkin
     renderAt('/admin/customers/customer/1')
-    await userEvent.click(await screen.findByRole('tab', { name: /wishlist/i }))
-    expect(screen.getByText(/no account, so no wishlist/i)).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('tab', { name: /cart/i }))
+    expect(screen.getByText(/no account, so no cart/i)).toBeInTheDocument()
   })
 
   it('lets the admin correct the name and phone, then refreshes', async () => {
@@ -199,5 +199,25 @@ describe('AdminCustomerProfilePage', () => {
     vi.mocked(api.get).mockRejectedValue({ response: { status: 404 } })
     renderAt('/admin/customers/customer/99')
     expect(await screen.findByText(/customer not found/i)).toBeInTheDocument()
+  })
+
+  it('shows what they have paid and still owe, with the sales still open', async () => {
+    profile = { ...walkin, credit: { bought: '6500.00', paid: '2500.00', owed: '4000.00', open_sales: [
+      { id: 9, item: 'Leather Jacket', quantity: 1, date: '2026-12-01', total: '6000.00', paid: '2000.00', balance: '4000.00', collected: false },
+    ] } }
+    renderAt('/admin/customers/customer/1')
+    const box = await screen.findByRole('region', { name: /payments/i })
+    expect(within(box).getByText(/owes kes\s?4,000/i)).toBeInTheDocument()
+    expect(within(box).getByText(/paid kes\s?2,500.00 of kes\s?6,500.00 .*\(38%\)/i)).toBeInTheDocument()
+    const open = within(box).getByRole('list', { name: /open sales/i })
+    expect(within(open).getByText('Leather Jacket')).toBeInTheDocument()
+    expect(within(open).getByText(/set aside, not collected/i)).toBeInTheDocument()
+  })
+
+  it('shows nothing about payments for someone who never bought a product', async () => {
+    profile = { ...walkin, credit: { bought: '0.00', paid: '0.00', owed: '0.00', open_sales: [] } }
+    renderAt('/admin/customers/customer/1')
+    await screen.findByRole('region', { name: /customer metrics/i })
+    expect(screen.queryByRole('region', { name: /payments/i })).not.toBeInTheDocument()
   })
 })

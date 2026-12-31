@@ -12,7 +12,7 @@ from app1.models import (
     Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
     InventoryTransaction, Sale, SalePayment, CashFlow, Expense, UserProfile,
     Invoice, InvoiceItem, Reservation, Order, OrderItem, SlotConfiguration,
-    ClothesCategory, ServiceSale, ActivityLog, CustomerReview, SaleEdit, AuditEntry, RecurringExpense, Employee, EmployeeService, WEEKDAYS, default_schedule, EXPENSE_CATEGORIES,
+    ClothesCategory, ServiceSale, ServiceSalePayment, ActivityLog, CustomerReview, SaleEdit, AuditEntry, RecurringExpense, Employee, EmployeeService, WEEKDAYS, default_schedule, EXPENSE_CATEGORIES,
 )
 
 
@@ -651,10 +651,25 @@ class EmployeeSerializer(serializers.ModelSerializer):
 # Service sales (Kenrish Beauty)
 # ---------------------------------------------------------------------------
 
+class ServiceSalePaymentSerializer(serializers.ModelSerializer):
+    method_display = serializers.CharField(source='get_method_display', read_only=True)
+    created_by_username = serializers.CharField(source='created_by.username', read_only=True)
+
+    class Meta:
+        model = ServiceSalePayment
+        fields = ['id', 'amount', 'method', 'method_display', 'paid_at', 'note', 'created_by_username']
+        read_only_fields = fields
+
+
 class ServiceSaleSerializer(serializers.ModelSerializer):
     created_by_username = serializers.CharField(source='created_by.username', read_only=True)
     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
     worker_name = serializers.CharField(source='worker.name', read_only=True, default='')
+    balance = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    payments = ServiceSalePaymentSerializer(many=True, read_only=True)
+    # New sales only: what the customer paid today. Left out = paid in full; less = a deposit, the rest owed.
+    paid_now = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False,
+                                        write_only=True)
 
     class Meta:
         model = ServiceSale
@@ -662,11 +677,20 @@ class ServiceSaleSerializer(serializers.ModelSerializer):
             'id', 'service', 'service_name', 'amount', 'payment_method', 'payment_method_display',
             'customer_name', 'customer_phone', 'notes', 'served_at', 'created_at', 'created_by_username',
             'worker', 'worker_name', 'commission_rate', 'commission_amount',
+            'amount_paid', 'balance', 'payments', 'paid_now',
         ]
-        read_only_fields = ['created_at', 'commission_rate', 'commission_amount']
+        read_only_fields = ['created_at', 'commission_rate', 'commission_amount', 'amount_paid']
         extra_kwargs = {'service_name': {'required': False}}
 
+    def create(self, validated_data):
+        paid_now = validated_data.pop('paid_now', None)
+        sale = ServiceSale(**validated_data)
+        sale._paid_now = paid_now
+        sale.save()
+        return sale
+
     def update(self, instance, validated_data):
+        validated_data.pop('paid_now', None)
         # A different service or worker means a different rate: take it again from the service.
         for field in ('service', 'worker'):
             if field in validated_data and validated_data[field] != getattr(instance, field):
@@ -682,6 +706,21 @@ class ServiceSaleSerializer(serializers.ModelSerializer):
             attrs['service_name'] = service.name
         if attrs.get('amount') is not None and attrs['amount'] <= 0:
             raise serializers.ValidationError({'amount': 'Amount must be greater than zero.'})
+        if self.instance is None:
+            amount, paid_now = attrs.get('amount'), attrs.get('paid_now')
+            if paid_now is not None and amount is not None and paid_now > amount:
+                raise serializers.ValidationError({'paid_now': 'Paid now cannot be more than the amount.'})
+            if paid_now is not None and amount is not None and paid_now < amount and not (
+                    (attrs.get('customer_name') or '').strip() or (attrs.get('customer_phone') or '').strip()):
+                raise serializers.ValidationError({'customer_name': (
+                    'Add the customer\'s name or phone so you know who owes the balance.')})
+        elif attrs.get('amount') is not None:
+            paid = self.instance.amount_paid
+            # A sale paid in one go stays paid in full when its price changes; otherwise payments stay as they are.
+            paid_in_one = self.instance.payments.count() == 1 and paid == self.instance.amount
+            if not paid_in_one and attrs['amount'] < paid:
+                raise serializers.ValidationError({'amount': (
+                    f'KES {paid:,.2f} has already been paid. Remove a payment first to lower the price below that.')})
         worker = attrs.get('worker', getattr(self.instance, 'worker', None))
         # Only checked when the worker or service is being set, so editing an old sale's notes never fails.
         if worker and service and ('worker' in attrs or 'service' in attrs) and not worker.does(service):

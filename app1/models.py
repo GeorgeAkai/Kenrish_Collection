@@ -286,6 +286,9 @@ class ServiceSale(models.Model):
     # Cleared (and taken again from the service) when the service or the worker of a sale changes.
     commission_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     commission_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # Deposits and installments: the money comes in as ServiceSalePayment rows, each one revenue on the day paid.
+    # amount_paid is their sum (app1/service_payments.py keeps it up to date). Balance = amount - amount_paid.
+    amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     notes = models.TextField(blank=True)
     served_at = models.DateTimeField(default=timezone.now)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -300,21 +303,18 @@ class ServiceSale(models.Model):
         if self.customer_id is None:
             from .customers import resolve_customer  # customers.py imports models
             self.customer = resolve_customer(self.customer_name, self.customer_phone)
+        before = (None if self.pk is None else
+                  ServiceSale.objects.filter(pk=self.pk).values('amount', 'amount_paid', 'served_at').first())
         self._compute_commission()
         super().save(*args, **kwargs)
         self._sync_commission_expense()
-        CashFlow.objects.update_or_create(
-            reference_service_sale=self,
-            defaults={
-                'transaction_type': 'REVENUE',
-                'shop': 'beauty',
-                'amount': self.amount,
-                'description': f'Service: {self.service_name}',
-                'created_by': self.created_by,
-            },
-        )
-        # created_at is auto_now_add, so backdate via update() to keep analytics on the day served.
-        CashFlow.objects.filter(reference_service_sale=self).update(created_at=self.served_at)
+        # Revenue is the payments, each dated when paid. A new sale is paid in full unless _paid_now says otherwise.
+        from .service_payments import after_service_sale_saved  # service_payments.py imports models
+        after_service_sale_saved(self, before, getattr(self, '_paid_now', None))
+
+    @property
+    def balance(self):
+        return Decimal(self.amount) - Decimal(self.amount_paid)
 
     def _compute_commission(self):
         earns = self.worker is not None and self.worker.pay_type == 'commission'
@@ -603,6 +603,8 @@ class CashFlow(models.Model):
     reference_sale_payment = models.OneToOneField(SalePayment, on_delete=models.CASCADE, null=True, blank=True,
                                                   related_name='cashflow')
     reference_service_sale = models.ForeignKey('ServiceSale', on_delete=models.CASCADE, null=True, blank=True)
+    reference_service_payment = models.OneToOneField('ServiceSalePayment', on_delete=models.CASCADE, null=True,
+                                                     blank=True, related_name='cashflow')
     reference_transaction = models.ForeignKey(InventoryTransaction, on_delete=models.CASCADE, null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -675,6 +677,24 @@ class Employee(models.Model):
     @property
     def off_days(self):
         return [d for d in WEEKDAYS if not self.schedule.get(d)]
+
+
+class ServiceSalePayment(models.Model):
+    """Money received for a service: the whole price, or one deposit or installment. Each payment has its own
+    CashFlow revenue row dated when it was paid (app1/service_payments.py keeps them in step)."""
+    service_sale = models.ForeignKey(ServiceSale, on_delete=models.CASCADE, related_name='payments')
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    method = models.CharField(max_length=10, choices=ServiceSale.PAYMENT_CHOICES, default='cash')
+    paid_at = models.DateTimeField(default=timezone.now)
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['paid_at', 'id']
+
+    def __str__(self):
+        return f'Payment of Ksh {self.amount} for service sale #{self.service_sale_id}'
 
 
 class EmployeeService(models.Model):

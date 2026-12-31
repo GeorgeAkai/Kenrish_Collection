@@ -286,21 +286,21 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {/* Engagement, Most Wishlisted & Most Liked */}
+          {/* Engagement, Most Added to Cart & Most Liked */}
           <div>
             <h3 className="text-lg font-semibold mb-4">Customer Engagement</h3>
             {engagementLoading ? (
               <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">Loading engagement data…</div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Most Wishlisted */}
+                {/* Most Added to Cart */}
                 <div className="border rounded-xl p-5">
                   <div className="flex items-center gap-2 mb-4">
                     <Heart size={16} className="text-primary" fill="currentColor" />
-                    <h4 className="font-semibold">Most Wishlisted Products</h4>
+                    <h4 className="font-semibold">Most Added to Cart</h4>
                   </div>
                   {wishlistStats.length === 0 ? (
-                    <p className="text-center text-muted-foreground py-8 text-sm">No wishlist activity yet.</p>
+                    <p className="text-center text-muted-foreground py-8 text-sm">No cart activity yet.</p>
                   ) : (
                     <div className="space-y-3">
                       {wishlistStats.map((s, i) => (

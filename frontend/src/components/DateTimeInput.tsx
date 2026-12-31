@@ -32,11 +32,14 @@ export default function DateTimeInput({ value, onChange, min, max, timeLabel, cl
     <span className={cn('flex gap-2', wrapperClassName)}>
       <DateInput {...rest} className={className} wrapperClassName="flex-1 min-w-0" required={required} disabled={disabled}
         value={date} min={min?.slice(0, 10)} max={max?.slice(0, 10)} onChange={e => emit(e.target.value, time)} />
-      <input type="time" aria-label={timeLabel ?? 'Time'} className={cn(className, 'w-32 shrink-0')} required={required} disabled={disabled}
+      {/* Its own fixed-width box: shared field classes such as input-field are full width and would crowd out the date. */}
+      <span className="block w-36 shrink-0">
+      <input type="time" aria-label={timeLabel ?? 'Time'} className={cn(className, 'w-full')} required={required} disabled={disabled}
         value={timeText} onChange={e => {
           setTimeText(e.target.value)
           if (/^\d{2}:\d{2}/.test(e.target.value) && date) emit(date, e.target.value)
         }} />
+      </span>
     </span>
   )
 }

@@ -88,3 +88,69 @@ describe('AdminServiceSalesPage commission', () => {
     expect(names()).toEqual(['Not recorded', 'Mary', 'Akinyi (commission)'])
   })
 })
+
+describe('AdminServiceSalesPage deposits', () => {
+  const owing = {
+    id: 2, service: 1, service_name: 'Box Braids', amount: '4000.00', payment_method: 'mpesa', payment_method_display: 'M-Pesa',
+    customer_name: 'Akinyi', customer_phone: '0722000111', notes: '', served_at: when, created_by_username: 'admin',
+    worker: null, worker_name: '', commission_rate: null, commission_amount: '0.00',
+    amount_paid: '1500.00', balance: '2500.00',
+    payments: [{ id: 9, amount: '1500.00', method: 'mpesa', paid_at: when, note: '', created_by_username: 'admin' }],
+  }
+  const withOwing = () => {
+    const base = vi.mocked(api.get).getMockImplementation()!
+    vi.mocked(api.get).mockImplementation(async (url: string, config?: unknown) =>
+      url === '/admin/service-sales/' ? { data: { count: 1, total_amount: '4000.00', results: [owing] } } : base(url, config as never))
+  }
+
+  it('records a deposit: sends paid_now and needs a customer', async () => {
+    renderPage()
+    await screen.findAllByText('Mercy')
+    await userEvent.click(screen.getByRole('button', { name: /record sale/i }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /^service/i }), '2')            // prefills 1000
+    await userEvent.click(screen.getByRole('radio', { name: /deposit/i }))
+    await userEvent.type(screen.getByLabelText(/paid now/i), '400')
+    expect(screen.getByText(/Still owed: KES\s?600/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    expect(await screen.findByText(/who owes the balance/i)).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+
+    await userEvent.type(screen.getByLabelText(/^customer/i), 'Akinyi')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/service-sales/',
+      expect.objectContaining({ amount: '1000.00', paid_now: '400', customer_name: 'Akinyi' })))
+  })
+
+  it('paid in full sends no paid_now', async () => {
+    renderPage()
+    await screen.findAllByText('Mercy')
+    await userEvent.click(screen.getByRole('button', { name: /record sale/i }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: /^service/i }), '2')
+    await userEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(vi.mocked(api.post).mock.calls[0][1]).not.toHaveProperty('paid_now')
+  })
+
+  it('shows what is owed and records the rest from the payments window', async () => {
+    withOwing()
+    vi.mocked(api.post).mockResolvedValue({ data: { ...owing, amount_paid: '4000.00', balance: '0.00' } })
+    renderPage()
+    expect((await screen.findAllByText(/Owes KES\s?2,500/)).length).toBeGreaterThan(0)
+    await userEvent.click(screen.getAllByRole('button', { name: /^payments$/i })[0])
+    const dialog = await screen.findByRole('region', { name: /add a payment/i })
+    expect(within(dialog).getByLabelText(/amount/i)).toHaveValue(2500)
+    await userEvent.click(within(dialog).getByRole('button', { name: /record payment/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/service-sales/2/payments/',
+      expect.objectContaining({ amount: '2500', method: 'mpesa' })))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /add a payment/i })).not.toBeInTheDocument())
+  })
+
+  it('the owing filter asks the server for services with a balance', async () => {
+    renderPage()
+    await screen.findAllByText('Mercy')
+    await userEvent.click(screen.getByRole('checkbox', { name: /still owing/i }))
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/admin/service-sales/',
+      expect.objectContaining({ params: expect.objectContaining({ owing: '1' }) })))
+  })
+})

@@ -30,6 +30,57 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   )
 }
 
+/** Paid vs owed on their product sales and services, and what is still open: owing money, or set aside and not collected. */
+function CreditPanel({ credit }: { credit?: CustomerProfile['credit'] }) {
+  if (!credit || Number(credit.bought) === 0) return null
+  const owed = Number(credit.owed)
+  const paidPct = Math.round((Number(credit.paid) / Number(credit.bought)) * 100)
+  return (
+    <section aria-label="Payments" className={`border rounded-xl p-4 bg-card ${owed > 0 ? 'border-danger/50' : ''}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-semibold">Payments</h3>
+        {owed > 0
+          ? <p className="text-sm font-semibold text-danger">Owes {formatKES(credit.owed)}</p>
+          : <p className="text-sm text-success">Paid in full</p>}
+      </div>
+      <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+        Paid {formatKES(credit.paid)} of {formatKES(credit.bought)} in purchases and services ({paidPct}%)
+      </p>
+      <div className="h-2 rounded-full bg-danger/25 overflow-hidden mt-2" role="img" aria-label={`${paidPct}% paid`}>
+        <div className="h-full bg-success rounded-full" style={{ width: `${paidPct}%` }} />
+      </div>
+      {credit.open_sales.length > 0 && (
+        <ul aria-label="Open sales" className="divide-y divide-border mt-3">
+          {credit.open_sales.map(s => (
+            <li key={`${s.kind ?? 'product'}-${s.id}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="min-w-0">
+                <span className="font-medium">{s.item}{s.quantity > 1 ? ` ×${s.quantity}` : ''}</span>
+                {s.kind === 'service' && <span className="ml-1.5 text-xs text-muted-foreground">(service)</span>}
+                <span className="block text-xs text-muted-foreground">
+                  {formatDate(s.date)} · paid {formatKES(s.paid)} of {formatKES(s.total)}{!s.collected && ' · set aside, not collected'}
+                </span>
+              </span>
+              {Number(s.balance) > 0
+                ? <span className="shrink-0 font-semibold tabular-nums text-danger">{formatKES(s.balance)}</span>
+                : <span className="shrink-0 text-xs text-muted-foreground">Paid</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {credit.open_sales.some(s => s.kind !== 'service' && Number(s.balance) > 0) && (
+        <Link to="/admin/inventory/balances" className="block mt-3 text-sm text-primary hover:underline">
+          Record a payment in Credit &amp; Installments →
+        </Link>
+      )}
+      {credit.open_sales.some(s => s.kind === 'service' && Number(s.balance) > 0) && (
+        <Link to="/admin/beauty/service-sales?owing=1" className="block mt-3 text-sm text-primary hover:underline">
+          Record a service payment in Service Sales →
+        </Link>
+      )}
+    </section>
+  )
+}
+
 const monthLabel = (month: string) => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
 /** Twelve bars, one per month. Plain markup (not a chart library) so each value is readable to everyone. */
@@ -142,6 +193,8 @@ export default function AdminCustomerProfilePage() {
         <Tile label="Last seen" value={m.last_seen ? formatDateTime(m.last_seen) : 'Never'} />
       </section>
 
+      <CreditPanel credit={profile.credit} />
+
       <SpendChart months={profile.spend_by_month} />
 
       <div>
@@ -149,7 +202,7 @@ export default function AdminCustomerProfilePage() {
           {(['activity', 'wishlist'] as Tab[]).map(t => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
               className={`px-4 py-2 text-sm font-medium -mb-px rounded-t-md capitalize ${tab === t ? 'bg-background border border-b-background' : 'text-muted-foreground hover:text-foreground'}`}>
-              {t}
+              {t === 'wishlist' ? 'Cart' : t}
             </button>
           ))}
         </div>
@@ -174,10 +227,10 @@ export default function AdminCustomerProfilePage() {
         )}
 
         {tab === 'wishlist' && (profile.wishlist === null
-          ? <p className="py-8 text-center text-sm text-muted-foreground">Walk-in customers have no account, so no wishlist.</p>
+          ? <p className="py-8 text-center text-sm text-muted-foreground">Walk-in customers have no account, so no cart.</p>
           : (
-            <ul aria-label="Wishlist" className="space-y-2">
-              {profile.wishlist.length === 0 && <li className="py-8 text-center text-sm text-muted-foreground">Nothing saved yet.</li>}
+            <ul aria-label="Cart" className="space-y-2">
+              {profile.wishlist.length === 0 && <li className="py-8 text-center text-sm text-muted-foreground">Nothing in their cart.</li>}
               {profile.wishlist.map(w => (
                 <li key={`${w.type}-${w.id}`} className="border rounded-xl p-3 bg-card flex items-center justify-between gap-3">
                   <span className="text-sm font-medium">{w.name} <span className="text-xs text-muted-foreground capitalize">({w.type})</span></span>

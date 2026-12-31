@@ -9,11 +9,12 @@ import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
 import { useToast } from '@/contexts/ToastContext'
 
-type Tab = 'all' | 'registered' | 'walkin'
+type Tab = 'all' | 'registered' | 'walkin' | 'owing'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'registered', label: 'Registered' },
   { key: 'walkin', label: 'Not in app' },
+  { key: 'owing', label: 'Owes money' },
 ]
 const PERIODS = [
   { value: 'all', label: 'All time' },
@@ -65,7 +66,8 @@ export default function AdminCustomersPage() {
 
   const top = useMemo(() => (rows ?? []).filter(c => Number(c.spend) > 0).slice(0, TOP_COUNT), [rows])
   const visible = useMemo(
-    () => (rows ?? []).filter(c => (tab === 'all' || c.kind === tab) && matches(c, query)),
+    () => (rows ?? []).filter(c =>
+      (tab === 'all' || (tab === 'owing' ? Number(c.owed ?? 0) > 0 : c.kind === tab)) && matches(c, query)),
     [rows, tab, query],
   )
 
@@ -152,6 +154,7 @@ export default function AdminCustomersPage() {
             <div className="text-right min-w-[8rem]">
               <p className="font-semibold text-sm">{formatKES(c.spend)}</p>
               <p className="text-xs text-muted-foreground">{c.purchases} purchase{c.purchases === 1 ? '' : 's'}</p>
+              {Number(c.owed ?? 0) > 0 && <p className="text-xs font-semibold text-danger">Owes {formatKES(c.owed!)}</p>}
             </div>
           </li>
         ))}

@@ -74,6 +74,73 @@ def sales_summary(period='month', shop=None):
     }
 
 
+def _shop_sales(shop):
+    """Product sales that still count (not cancelled), for one shop or both."""
+    qs = Sale.objects.filter(cancelled_at__isnull=True)
+    if shop == 'beauty':
+        qs = qs.filter(product__isnull=False)
+    elif shop == 'fashion':
+        qs = qs.filter(Q(handbag__isnull=False) | Q(clothes__isnull=False))
+    return qs
+
+
+def credit_summary(period='month', shop=None):
+    """Paid vs unpaid money on product sales and salon services (deposits), and who still owes.
+
+    sold / paid / unpaid cover the sales made (services: done) in the period. The debtors list is everyone
+    with a balance today, whenever they bought, oldest debt first (the ones to chase).
+    """
+    with_services = shop in (None, 'beauty')   # every service is a Beauty service
+    in_period = _period_qs(_shop_sales(shop), period)
+    totals = in_period.aggregate(sold=Sum('total_amount'), paid=Sum('amount_paid'))
+    sold, paid = totals['sold'] or Decimal('0'), totals['paid'] or Decimal('0')
+    open_in_period = in_period.filter(amount_paid__lt=F('total_amount'))
+    unpaid_sales = open_in_period.count()
+    nothing_paid = open_in_period.filter(amount_paid=0).count()
+    if with_services:
+        services = _period_qs(ServiceSale.objects.all(), period, 'served_at')
+        st = services.aggregate(sold=Sum('amount'), paid=Sum('amount_paid'))
+        sold += st['sold'] or Decimal('0')
+        paid += st['paid'] or Decimal('0')
+        open_services = services.filter(amount_paid__lt=F('amount'))
+        unpaid_sales += open_services.count()
+        nothing_paid += open_services.filter(amount_paid=0).count()
+
+    # (customer, name, phone, balance, when, item name) for every sale or service still owing.
+    owing = [(s.customer, s.customer_name, s.customer_phone, s.balance, s.created_at,
+              (s._target_item().name if s._target_item() else 'Item'), f'sale:{s.pk}')
+             for s in _shop_sales(shop).filter(amount_paid__lt=F('total_amount'))
+             .select_related('customer', 'product', 'handbag', 'clothes')]
+    if with_services:
+        owing += [(s.customer, s.customer_name, s.customer_phone, s.balance, s.served_at, s.service_name,
+                   f'service:{s.pk}')
+                  for s in ServiceSale.objects.filter(amount_paid__lt=F('amount')).select_related('customer')]
+    owing.sort(key=lambda o: o[4])
+    debtors = {}
+    for c, name, phone, balance, when, item, own_key in owing:
+        key = f'customer:{c.id}' if c else own_key
+        row = debtors.setdefault(key, {
+            'ref': f'customer:{c.id}' if c else None,
+            'name': (c.name if c and c.name else None) or name or (c.phone if c else '') or 'Unknown customer',
+            'phone': (c.phone if c else '') or phone,
+            'owed': Decimal('0'), 'sales': 0, 'oldest': timezone.localdate(when), 'items': [],
+        })
+        row['owed'] += balance
+        row['sales'] += 1
+        row['items'].append(item)
+    rows = sorted(debtors.values(), key=lambda r: (r['oldest'], -r['owed']))
+    total_owed = sum((r['owed'] for r in rows), Decimal('0'))
+    return {
+        'sold': f'{sold:.2f}',
+        'paid': f'{paid:.2f}',
+        'unpaid': f'{sold - paid:.2f}',
+        'unpaid_sales': unpaid_sales,
+        'unpaid_nothing_paid': nothing_paid,
+        'total_owed': f'{total_owed:.2f}',
+        'debtors': [{**r, 'owed': f"{r['owed']:.2f}", 'oldest': str(r['oldest'])} for r in rows],
+    }
+
+
 def top_sellers(period='month', shop=None):
     results = []
     models = [m for s in (SHOPS if shop is None else (shop,)) for m in SHOP_MODELS[s]]

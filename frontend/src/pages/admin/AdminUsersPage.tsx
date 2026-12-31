@@ -104,7 +104,7 @@ export default function AdminUsersPage() {
                 {u.has_wishlist && (
                   <button onClick={() => openWishlist(u.id, u.username)}
                     className="text-xs px-3 py-2 border rounded-lg hover:bg-muted transition-colors">
-                    Wishlist
+                    Cart
                   </button>
                 )}
                 {u.is_staff ? (
@@ -170,7 +170,7 @@ export default function AdminUsersPage() {
                       {u.has_wishlist && (
                         <button onClick={() => openWishlist(u.id, u.username)}
                           className="text-xs px-2.5 py-1.5 border rounded hover:bg-muted transition-colors">
-                          Wishlist
+                          Cart
                         </button>
                       )}
                       {u.is_staff ? (
@@ -207,7 +207,7 @@ export default function AdminUsersPage() {
           <div className="bg-background border rounded-xl max-w-lg w-full max-h-[80vh] overflow-y-auto shadow-2xl"
             onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between p-5 border-b sticky top-0 bg-background">
-              <h3 className="font-semibold">{wishlistModal.username}'s Wishlist</h3>
+              <h3 className="font-semibold">{wishlistModal.username}'s Cart</h3>
               <button onClick={() => setWishlistModal(null)}
                 className="text-muted-foreground hover:text-foreground transition-colors w-7 h-7 flex items-center justify-center rounded-full hover:bg-muted">✕</button>
             </div>
@@ -243,7 +243,7 @@ export default function AdminUsersPage() {
                     )
                   })}
                   {!wishlistData.products.length && !wishlistData.handbags.length && !wishlistData.clothes.length && (
-                    <p className="text-center text-muted-foreground py-8 text-sm">Wishlist is empty.</p>
+                    <p className="text-center text-muted-foreground py-8 text-sm">Cart is empty.</p>
                   )}
                 </>
               )}

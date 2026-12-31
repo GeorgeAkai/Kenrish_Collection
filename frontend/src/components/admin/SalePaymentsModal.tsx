@@ -23,7 +23,7 @@ export function SaleStatusBadges({ sale }: { sale: Sale }) {
   )
 }
 
-function PaymentForm({ initial, maxAmount, submitLabel, onSubmit, onCancel }: {
+export function PaymentForm({ initial, maxAmount, submitLabel, onSubmit, onCancel }: {
   initial: { amount: string; method: PaymentMethod; paid_at: string; note: string }
   maxAmount: number
   submitLabel: string

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
-from django.db.models import Count, Max, Min, Q, Sum
+from django.db.models import Count, F, Max, Min, Q, Sum
 from django.utils import timezone
 
 from app1.customers import normalize_phone
@@ -35,6 +35,21 @@ def _sale_totals(shop, period):
     return {r['customer']: r for r in qs.values('customer').annotate(spend=Sum('total_amount'), n=Count('id'), last=Max('created_at'))}
 
 
+def _owed_totals(shop):
+    """customer id -> money still owed on their product sales and services (credit, deposits), any date."""
+    qs = Sale.objects.filter(customer__isnull=False, cancelled_at__isnull=True, amount_paid__lt=F('total_amount'))
+    if shop == 'beauty':
+        qs = qs.filter(product__isnull=False)
+    elif shop == 'fashion':
+        qs = qs.filter(Q(handbag__isnull=False) | Q(clothes__isnull=False))
+    owed = {r['customer']: r['owed'] for r in qs.values('customer').annotate(owed=Sum(F('total_amount') - F('amount_paid')))}
+    if shop != 'fashion':          # every service is a Beauty service
+        services = ServiceSale.objects.filter(customer__isnull=False, amount_paid__lt=F('amount'))
+        for r in services.values('customer').annotate(owed=Sum(F('amount') - F('amount_paid'))):
+            owed[r['customer']] = owed.get(r['customer'], 0) + r['owed']
+    return owed
+
+
 def _service_totals(shop, period):
     if shop == 'fashion':          # every service is a Beauty service
         return {}
@@ -57,6 +72,7 @@ def customer_rows(shop=None, period='all'):
     """All customers (linked, walk-in, and registered users who have never bought), best spenders first."""
     sales = _sale_totals(shop, period)
     services = _service_totals(shop, period)
+    owed = _owed_totals(shop)
     rows = []
 
     for c in Customer.objects.select_related('user', 'possible_user'):
@@ -70,6 +86,7 @@ def customer_rows(shop=None, period='all'):
             'phone': c.phone,
             'user_id': c.user_id,
             'spend': spend, 'purchases': purchases, 'last_purchase': last,
+            'owed': f"{owed.get(c.id, Decimal('0')):.2f}",
             'possible_user': ({'id': c.possible_user.id, 'username': c.possible_user.username}
                               if c.possible_user and not registered else None),
         })
@@ -79,7 +96,7 @@ def customer_rows(shop=None, period='all'):
         rows.append({
             'ref': f'user:{u.id}', 'kind': 'registered', 'name': u.get_full_name() or u.username,
             'username': u.username, 'phone': phone, 'user_id': u.id,
-            'spend': Decimal('0'), 'purchases': 0, 'last_purchase': None, 'possible_user': None,
+            'spend': Decimal('0'), 'purchases': 0, 'last_purchase': None, 'owed': '0.00', 'possible_user': None,
         })
 
     rows.sort(key=lambda r: (-r['spend'], -r['purchases'], r['name'].lower()))
@@ -218,4 +235,39 @@ def customer_profile(customer, user):
         'spend_by_month': _spend_by_month(customer),
         'timeline': _timeline(customer, user),
         'wishlist': _wishlist(user) if registered else None,
+        'credit': _credit(customer),
     }
+
+
+def _credit(customer):
+    """What they bought and had done: paid vs owed in total, and what is still open (owing or not collected).
+    Services count too (a deposit leaves a balance); they have nothing to collect."""
+    empty = {'bought': '0.00', 'paid': '0.00', 'owed': '0.00', 'open_sales': []}
+    if customer is None:
+        return empty
+    sales = Sale.objects.filter(customer=customer, cancelled_at__isnull=True)
+    totals = sales.aggregate(bought=Sum('total_amount'), paid=Sum('amount_paid'))
+    bought, paid = totals['bought'] or Decimal('0'), totals['paid'] or Decimal('0')
+    services = ServiceSale.objects.filter(customer=customer)
+    st = services.aggregate(bought=Sum('amount'), paid=Sum('amount_paid'))
+    bought += st['bought'] or Decimal('0')
+    paid += st['paid'] or Decimal('0')
+    open_sales = (sales.filter(Q(amount_paid__lt=F('total_amount')) | Q(collected=False))
+                  .select_related('product', 'handbag', 'clothes').order_by('created_at'))
+    rows = []
+    for s in open_sales:
+        item = s._target_item()
+        rows.append({
+            'id': s.id, 'item': item.name if item else 'Item', 'quantity': s.quantity,
+            'date': str(timezone.localdate(s.created_at)),
+            'total': f'{s.total_amount:.2f}', 'paid': f'{s.amount_paid:.2f}', 'balance': f'{s.balance:.2f}',
+            'collected': s.collected, 'kind': 'product',
+        })
+    for s in services.filter(amount_paid__lt=F('amount')).order_by('served_at'):
+        rows.append({
+            'id': s.id, 'item': s.service_name, 'quantity': 1, 'date': str(timezone.localdate(s.served_at)),
+            'total': f'{s.amount:.2f}', 'paid': f'{s.amount_paid:.2f}', 'balance': f'{s.balance:.2f}',
+            'collected': True, 'kind': 'service',
+        })
+    rows.sort(key=lambda r: r['date'])
+    return {'bought': f'{bought:.2f}', 'paid': f'{paid:.2f}', 'owed': f'{bought - paid:.2f}', 'open_sales': rows}

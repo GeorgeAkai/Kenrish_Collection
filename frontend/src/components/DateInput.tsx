@@ -76,7 +76,9 @@ export default function DateInput({ value, onChange, min, max, className, wrappe
         autoComplete="off"
         placeholder={rest.placeholder ?? 'dd/mm/yyyy'}
         disabled={disabled}
-        className={cn(className, 'pr-10')}
+        className={className}
+        // Room for the calendar button; inline so shared field classes (input-field's px-4) can't override it.
+        style={{ ...rest.style, paddingRight: '2.5rem' }}
         value={text}
         onChange={e => type(e.target.value)}
         aria-invalid={error ? true : rest['aria-invalid']}

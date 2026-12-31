@@ -8,6 +8,7 @@ import ExpensesPieChart, { type ExpenseRow } from '@/components/admin/charts/Exp
 import IncomeExpenseChart, { type IncomeExpensePoint } from '@/components/admin/charts/IncomeExpenseChart'
 import ShopBreakdownChart from '@/components/admin/charts/ShopBreakdownChart'
 import StockBreakdownModal from '@/components/admin/StockBreakdownModal'
+import CreditTracker from '@/components/admin/CreditTracker'
 import FinanceDetailModal, { type FinanceKind } from '@/components/admin/FinanceDetailModal'
 
 export type Scope = 'all' | 'beauty' | 'fashion'
@@ -147,6 +148,8 @@ export default function AnalyticsView({ scope, title, actions }: { scope: Scope;
               <KpiCard icon={Boxes} label="Stock value (at cost)" value={formatKESWhole(stockValue)} hint="Click for breakdown" onClick={() => setShowStock(true)} />
             )}
           </div>
+
+          <CreditTracker period={period} shop={scope === 'all' ? undefined : scope} panel={panel} heading={heading} />
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6">
             <div className={`${panel} lg:col-span-2`}>

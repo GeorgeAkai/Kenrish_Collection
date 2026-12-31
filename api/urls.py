@@ -99,6 +99,10 @@ urlpatterns = [
     path('admin/audit/', views.admin_audit_list, name='api-admin-audit'),
     path('admin/service-sales/', views.admin_service_sale_list, name='api-admin-service-sale-list'),
     path('admin/service-sales/<int:pk>/', views.admin_service_sale_detail, name='api-admin-service-sale-detail'),
+    path('admin/service-sales/<int:pk>/payments/', views.admin_service_sale_payments,
+         name='api-admin-service-sale-payments'),
+    path('admin/service-sales/<int:pk>/payments/<int:payment_pk>/', views.admin_service_sale_payment_detail,
+         name='api-admin-service-sale-payment-detail'),
     path('admin/commissions/', views.admin_commissions, name='api-admin-commissions'),
     path('admin/cash-flow/', views.admin_cash_flow, name='api-admin-cash-flow'),
 
@@ -127,6 +131,7 @@ urlpatterns = [
     path('admin/analytics/cash-flow/', views.analytics_cash_flow, name='api-analytics-cash-flow'),
     path('admin/analytics/expenses-breakdown/', views.analytics_expenses_breakdown, name='api-analytics-expenses-breakdown'),
     path('admin/analytics/shop-breakdown/', views.analytics_shop_breakdown, name='api-analytics-shop-breakdown'),
+    path('admin/analytics/credit/', views.analytics_credit, name='api-analytics-credit'),
 
     # --- 13a. Customer reviews ---
     path('reviews/', views.review_list, name='api-review-list'),

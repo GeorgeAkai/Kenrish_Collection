@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react'
-import { Plus, Pencil, Trash2, X } from 'lucide-react'
+import { Plus, Pencil, Trash2, X, Wallet } from 'lucide-react'
 import api from '@/lib/axios'
 import { useAdminQuery, useInvalidateAdmin } from '@/lib/adminQuery'
 import { formatKES, NAIROBI_TZ, toNairobiInput, fromNairobiInput } from '@/lib/utils'
-import type { Employee, Service, PaginatedResponse } from '@/lib/types'
+import type { Employee, Service, PaginatedResponse, SalePayment } from '@/lib/types'
 import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
 import { useToast } from '@/contexts/ToastContext'
 import DateInput from '@/components/DateInput'
 import DateTimeInput from '@/components/DateTimeInput'
+import ServicePaymentsModal from '@/components/admin/ServicePaymentsModal'
 
 interface ServiceSale {
   id: number
@@ -26,6 +27,9 @@ interface ServiceSale {
   worker_name: string
   commission_rate: string | null
   commission_amount: string
+  amount_paid: string
+  balance: string
+  payments: SalePayment[]
 }
 
 interface CommissionRow { worker: number; name: string; services: number; sales_total: string; commission_total: string }
@@ -42,7 +46,11 @@ const PAYMENT_METHODS = [
 const emptyForm = () => ({
   service: '', service_name: '', amount: '', payment_method: 'cash',
   customer_name: '', customer_phone: '', notes: '', served_at: toNairobiInput(), worker: '',
+  // 'full' = paid the whole price today; 'deposit' = paid paid_now today, the rest is owed.
+  paying: 'full' as 'full' | 'deposit', paid_now: '',
 })
+
+const owes = (s: ServiceSale) => Number(s.balance) > 0
 
 const suggestedPrice = (s: Service) => s.price ?? s.price_from ?? ''
 
@@ -55,14 +63,18 @@ export default function AdminServiceSalesPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [paying, setPaying] = useState<ServiceSale | null>(null)
+  // ?owing=1 (from a customer's profile) opens the list on the services with a balance.
+  const [owingOnly, setOwingOnly] = useState(() => new URLSearchParams(window.location.search).get('owing') === '1')
   const del = useConfirm<number>()
   const toast = useToast()
 
   const params: Record<string, string> = { page_size: '100' }
   if (dateFrom) params.date_from = dateFrom
   if (dateTo) params.date_to = dateTo
+  const listParams = owingOnly ? { ...params, owing: '1' } : params
   // Each date range is remembered, so changing it back (or leaving and returning) is instant.
-  const list = useAdminQuery<SalesPage>('/admin/service-sales/', { params })
+  const list = useAdminQuery<SalesPage>('/admin/service-sales/', { params: listParams })
   const sales = list.data?.results ?? []
   const count = list.data?.count ?? 0
   const total = Number(list.data?.total_amount ?? 0)
@@ -87,6 +99,7 @@ export default function AdminServiceSalesPage() {
       service: s.service ? String(s.service) : '', service_name: s.service_name, amount: s.amount,
       payment_method: s.payment_method, customer_name: s.customer_name, customer_phone: s.customer_phone,
       notes: s.notes, served_at: toNairobiInput(s.served_at), worker: s.worker ? String(s.worker) : '',
+      paying: 'full', paid_now: '',
     })
     setError('')
     setShowForm(true)
@@ -109,7 +122,18 @@ export default function AdminServiceSalesPage() {
     e.preventDefault()
     setSaving(true)
     setError('')
-    const body = {
+    const deposit = !editing && form.paying === 'deposit'
+    if (deposit && Number(form.paid_now || 0) >= Number(form.amount || 0)) {
+      setError('The deposit is the whole price. Choose "Paid in full" instead, or enter less.')
+      setSaving(false)
+      return
+    }
+    if (deposit && !form.customer_name.trim() && !form.customer_phone.trim()) {
+      setError("Add the customer's name or phone so you know who owes the balance.")
+      setSaving(false)
+      return
+    }
+    const body: Record<string, unknown> = {
       service: form.service ? Number(form.service) : null,
       service_name: form.service_name,
       amount: form.amount,
@@ -120,6 +144,7 @@ export default function AdminServiceSalesPage() {
       served_at: fromNairobiInput(form.served_at),
       worker: form.worker ? Number(form.worker) : null,
     }
+    if (deposit) body.paid_now = form.paid_now || '0'
     try {
       if (editing) await api.patch(`/admin/service-sales/${editing.id}/`, body)
       else await api.post('/admin/service-sales/', body)
@@ -169,6 +194,10 @@ export default function AdminServiceSalesPage() {
 
   const rowActions = (s: ServiceSale) => (
     <div className="flex justify-end items-center gap-2">
+      <button onClick={() => setPaying(s)} aria-label="Payments"
+        className={`h-8 px-2.5 flex items-center gap-1.5 rounded-lg border text-xs transition-colors ${owes(s) ? 'border-danger/50 text-danger hover:bg-danger/10' : 'hover:bg-muted'}`}>
+        <Wallet size={13} /> {owes(s) ? 'Add payment' : 'Payments'}
+      </button>
       <button onClick={() => openEdit(s)} aria-label="Edit sale"
         className="w-8 h-8 flex items-center justify-center rounded-lg border hover:bg-muted transition-colors">
         <Pencil size={13} />
@@ -190,7 +219,7 @@ export default function AdminServiceSalesPage() {
         <div>
           <h2 className="text-xl font-bold">Service Sales</h2>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Record salon services that were paid for. They count as Kenrish Beauty income on the dashboards.
+            Record salon services, paid in full or with a deposit. What is paid counts as Kenrish Beauty income on the day it is paid.
           </p>
         </div>
         <button onClick={openCreate} className="btn-modern btn-modern--primary flex items-center gap-2 text-sm font-medium shrink-0">
@@ -210,6 +239,10 @@ export default function AdminServiceSalesPage() {
         {(dateFrom || dateTo) && (
           <button onClick={() => { setDateFrom(''); setDateTo('') }} className="text-sm text-muted-foreground underline underline-offset-2 pb-2.5">Clear</button>
         )}
+        <label className="flex items-center gap-2 text-sm pb-2.5 cursor-pointer">
+          <input type="checkbox" checked={owingOnly} onChange={e => setOwingOnly(e.target.checked)} />
+          Only those still owing
+        </label>
         <div className="sm:ml-auto rounded-2xl border border-border bg-card px-4 py-2.5 shadow-card">
           <p className="text-xs text-muted-foreground">{count} sale{count === 1 ? '' : 's'}{dateFrom || dateTo ? ' in range' : ''}</p>
           <p className="text-lg font-bold tabular-nums">{formatKES(total)}</p>
@@ -236,7 +269,9 @@ export default function AdminServiceSalesPage() {
       {loading ? (
         <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-14 bg-muted animate-pulse rounded-xl" />)}</div>
       ) : sales.length === 0 ? (
-        <div className="text-center py-14 text-muted-foreground border rounded-2xl">No service sales recorded yet.</div>
+        <div className="text-center py-14 text-muted-foreground border rounded-2xl">
+          {owingOnly ? 'Nobody owes money for a service.' : 'No service sales recorded yet.'}
+        </div>
       ) : (
         <>
           <div className="hidden sm:block border rounded-2xl overflow-hidden">
@@ -265,7 +300,10 @@ export default function AdminServiceSalesPage() {
                     </td>
                     <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{fmtDate(s.served_at)}</td>
                     <td className="px-4 py-3">{s.payment_method_display}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatKES(s.amount)}</td>
+                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                      {formatKES(s.amount)}
+                      {owes(s) && <span className="block text-xs font-medium text-danger">Owes {formatKES(s.balance)}</span>}
+                    </td>
                     <td className="px-4 py-3">{rowActions(s)}</td>
                   </tr>
                 ))}
@@ -289,13 +327,20 @@ export default function AdminServiceSalesPage() {
                       <p className="text-xs text-muted-foreground mt-0.5">{[s.customer_name, s.customer_phone].filter(Boolean).join(' · ')}</p>
                     )}
                   </div>
-                  <p className="font-bold tabular-nums shrink-0">{formatKES(s.amount)}</p>
+                  <div className="text-right shrink-0">
+                    <p className="font-bold tabular-nums">{formatKES(s.amount)}</p>
+                    {owes(s) && <p className="text-xs font-medium text-danger">Owes {formatKES(s.balance)}</p>}
+                  </div>
                 </div>
                 <div className="mt-3">{rowActions(s)}</div>
               </div>
             ))}
           </div>
         </>
+      )}
+
+      {paying && (
+        <ServicePaymentsModal sale={paying} onClose={() => setPaying(null)} onChanged={() => load()} />
       )}
 
       {showForm && (
@@ -336,6 +381,39 @@ export default function AdminServiceSalesPage() {
                   </select>
                 </div>
               </div>
+              {editing ? (
+                owes(editing) && (
+                  <p className="text-sm text-muted-foreground">
+                    Paid {formatKES(editing.amount_paid)} so far, {formatKES(editing.balance)} still owed.
+                    Record the rest with the Payments button on the sale.
+                  </p>
+                )
+              ) : (
+                <fieldset>
+                  <legend className="block text-sm font-medium mb-1.5">How is the customer paying?</legend>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="ss-paying" checked={form.paying === 'full'}
+                        onChange={() => setForm(f => ({ ...f, paying: 'full' }))} /> Paid in full
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="ss-paying" checked={form.paying === 'deposit'}
+                        onChange={() => setForm(f => ({ ...f, paying: 'deposit' }))} /> Deposit, the rest later
+                    </label>
+                  </div>
+                  {form.paying === 'deposit' && (
+                    <div className="mt-3">
+                      <label className="block text-sm font-medium mb-1.5" htmlFor="ss-paid-now">Paid now (KES)</label>
+                      <input id="ss-paid-now" type="number" min="0" step="any" className="input-field" value={form.paid_now}
+                        onChange={e => setForm(f => ({ ...f, paid_now: e.target.value }))} />
+                      <p className="text-xs text-muted-foreground mt-1" aria-live="polite">
+                        Still owed: {formatKES(Math.max(0, Number(form.amount || 0) - Number(form.paid_now || 0)))}.
+                        Only what is paid counts as income, on the day it is paid. Add the customer below.
+                      </p>
+                    </div>
+                  )}
+                </fieldset>
+              )}
               <div>
                 <label className="block text-sm font-medium mb-1.5" htmlFor="ss-when">Date &amp; time served <span className="text-danger" aria-hidden="true">*</span></label>
                 <DateTimeInput id="ss-when" className="input-field" value={form.served_at} required
@@ -358,7 +436,7 @@ export default function AdminServiceSalesPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium mb-1.5" htmlFor="ss-cname">Customer (optional)</label>
+                  <label className="block text-sm font-medium mb-1.5" htmlFor="ss-cname">Customer{!editing && form.paying === 'deposit' ? '' : ' (optional)'}</label>
                   <input id="ss-cname" className="input-field" value={form.customer_name}
                     onChange={e => setForm(f => ({ ...f, customer_name: e.target.value }))} />
                 </div>

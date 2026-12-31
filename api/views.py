@@ -45,7 +45,7 @@ from app1.models import (
     Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
     InventoryTransaction, Sale, CashFlow, Expense, UserProfile,
     Invoice, InvoiceItem, SalePayment, Reservation, Order, OrderItem, SlotConfiguration,
-    PasswordChangeCode, ClothesCategory, ServiceSale, ActivityLog, CustomerReview, AuditEntry, RecurringExpense, Employee, Customer, WEEKDAYS,
+    PasswordChangeCode, ClothesCategory, ServiceSale, ServiceSalePayment, ActivityLog, CustomerReview, AuditEntry, RecurringExpense, Employee, Customer, WEEKDAYS,
 )
 
 from api.activity import log_event, activity_stats, client_ip
@@ -59,6 +59,10 @@ from app1.inventory import (
     add_payment as _add_payment, edit_payment as _edit_payment, delete_payment as _delete_payment,
     set_collected as _set_collected, cancel_sale as _cancel_sale,
 )
+from app1.service_payments import (
+    add_service_payment as _add_service_payment, edit_service_payment as _edit_service_payment,
+    delete_service_payment as _delete_service_payment,
+)
 from chatbot.ai_service import build_system_prompt
 from api.analytics import (
     sales_summary as _sales_summary, top_sellers as _top_sellers,
@@ -67,7 +71,7 @@ from api.analytics import (
     expenses_breakdown as _expenses_breakdown,
     inventory_summary as _inventory_summary,
     shop_breakdown as _shop_breakdown, active_bookings_count as _active_bookings_count,
-    clean_shop as _clean_shop, stock_breakdown as _stock_breakdown,
+    clean_shop as _clean_shop, stock_breakdown as _stock_breakdown, credit_summary as _credit_summary,
     transactions as _transactions,
 )
 
@@ -1593,9 +1597,10 @@ def admin_audit_list(request):
 @api_view(['GET', 'POST'])
 @permission_classes([IsAdminUser])
 def admin_service_sale_list(request):
-    """Sales of salon services (Kenrish Beauty). GET filters: date_from, date_to, service."""
+    """Sales of salon services (Kenrish Beauty). GET filters: date_from, date_to, service, owing=1 (a balance
+    is still due). POST takes paid_now for a deposit (left out = paid in full)."""
     if request.method == 'GET':
-        qs = ServiceSale.objects.select_related('created_by')
+        qs = ServiceSale.objects.select_related('created_by', 'worker').prefetch_related('payments__created_by')
         date_from = request.query_params.get('date_from')
         date_to = request.query_params.get('date_to')
         service = request.query_params.get('service')
@@ -1605,6 +1610,8 @@ def admin_service_sale_list(request):
             qs = qs.filter(served_at__date__lte=date_to)
         if service:
             qs = qs.filter(service_id=service)
+        if _flag(request.query_params.get('owing', '')):
+            qs = qs.filter(amount__gt=F('amount_paid'))
         total = qs.aggregate(total=Sum('amount'))['total'] or 0
         paginator = StandardPagination()
         page = paginator.paginate_queryset(qs, request)
@@ -1633,8 +1640,56 @@ def admin_service_sale_detail(request, pk):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         serializer.save()
         return Response(serializer.data)
-    obj.delete()  # its CashFlow revenue row and any Commission expense go with it (CASCADE)
+    obj.delete()  # its payments, their CashFlow revenue rows and any Commission expense go with it (CASCADE)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _service_sale_response(pk, code=status.HTTP_200_OK):
+    sale = ServiceSale.objects.select_related('created_by', 'worker').get(pk=pk)
+    return Response(ServiceSaleSerializer(sale).data, status=code)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def admin_service_sale_payments(request, pk):
+    """Record a deposit or installment for a service: {amount, method?, paid_at?, note?}. Returns the sale."""
+    sale = get_object_or_404(ServiceSale, pk=pk)
+    data = request.data
+    try:
+        amount = _amount(data.get('amount'))
+        method = _payment_method(data.get('method', 'cash'))
+        paid_at = _past_datetime(data['paid_at'], 'payment date') if data.get('paid_at') else None
+        _add_service_payment(sale, amount, request.user, method=method, paid_at=paid_at,
+                             note=str(data.get('note', ''))[:255])
+    except (ValueError, SaleError) as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _service_sale_response(sale.pk, status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAdminUser])
+def admin_service_sale_payment_detail(request, pk, payment_pk):
+    """Correct (PATCH amount/method/paid_at/note) or remove (DELETE) a service payment. Returns the sale."""
+    payment = get_object_or_404(ServiceSalePayment.objects.select_related('service_sale'), pk=payment_pk,
+                                service_sale_id=pk)
+    if request.method == 'DELETE':
+        _delete_service_payment(payment, request.user)
+        return _service_sale_response(pk)
+    data = request.data
+    try:
+        changes = {}
+        if 'amount' in data:
+            changes['amount'] = _amount(data['amount'])
+        if 'method' in data:
+            changes['method'] = _payment_method(data['method'])
+        if 'paid_at' in data:
+            changes['paid_at'] = _past_datetime(data['paid_at'], 'payment date')
+        if 'note' in data:
+            changes['note'] = str(data['note'])[:255]
+        _edit_service_payment(payment, request.user, **changes)
+    except (ValueError, SaleError) as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _service_sale_response(pk)
 
 
 @api_view(['GET'])
@@ -1948,6 +2003,14 @@ def analytics_cash_flow(request):
 def analytics_expenses_breakdown(request):
     period, shop = _analytics_args(request)
     return Response(_expenses_breakdown(period, shop))
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def analytics_credit(request):
+    """Paid vs unpaid on product sales in the period, and everyone who still owes (?period=&shop=)."""
+    period, shop = _analytics_args(request)
+    return Response(_credit_summary(period, shop))
 
 
 @api_view(['GET'])

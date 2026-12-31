@@ -114,6 +114,8 @@ const cases: Case[] = [
       '/admin/analytics/inventory-alerts/': [],
       '/admin/analytics/stock-value/': { total_value: 5000 },
       '/admin/analytics/shop-breakdown/': { totals: { beauty: 1000, fashion: 0 }, expenses: { beauty: 200, fashion: 0 }, top_shop: 'beauty', active_bookings: 2 },
+      '/admin/analytics/credit/': { sold: '6000.00', paid: '2000.00', unpaid: '4000.00', unpaid_sales: 1, unpaid_nothing_paid: 0, total_owed: '4000.00',
+        debtors: [{ ref: 'customer:1', name: 'Mercy', phone: '+254712345678', owed: '4000.00', sales: 1, oldest: '2026-12-01', items: ['Serum'] }] },
     },
   },
   {
