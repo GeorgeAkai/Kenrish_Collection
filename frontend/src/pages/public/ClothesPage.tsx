@@ -33,7 +33,7 @@ export default function ClothesPage() {
       .then(r => setData(r.data))
       .catch(() => {
         setError(true)
-        toast.error("Couldn't load clothes. Check your connection and try again.")
+        toast.error(t('common.loadErrorToast'))
       })
       .finally(() => setLoading(false))
   }, [page, search, category])
@@ -97,7 +97,7 @@ export default function ClothesPage() {
           </form>
 
           {categories.length > 0 && (
-            <div className="flex flex-wrap justify-center gap-2 mt-5" role="group" aria-label="Category">
+            <div className="flex flex-wrap justify-center gap-2 mt-5" role="group" aria-label={t('fashion.filter')}>
               {[{ slug: '', name: 'All' }, ...categories].map(c => (
                 <button
                   key={c.slug || 'all'}

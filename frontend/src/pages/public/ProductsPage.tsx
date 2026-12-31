@@ -30,7 +30,7 @@ export default function ProductsPage() {
       .then(r => setData(r.data))
       .catch(() => {
         setError(true)
-        toast.error("Couldn't load products. Check your connection and try again.")
+        toast.error(t('common.loadErrorToast'))
       })
       .finally(() => setLoading(false))
   }, [page, search])

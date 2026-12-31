@@ -54,7 +54,7 @@ export default function CatalogueCard({ item, href, onWishlist, inWishlist, cate
               ? 'bg-primary text-primary-foreground'
               : 'bg-card text-foreground hover:scale-105'
             }`}
-          aria-label={inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-label={inWishlist ? t('card.removeWishlist', { name: item.name }) : t('card.addWishlist', { name: item.name })}
           aria-pressed={!!inWishlist}
         >
           <Heart size={16} strokeWidth={1.75} fill={inWishlist ? 'currentColor' : 'none'} />
@@ -65,7 +65,7 @@ export default function CatalogueCard({ item, href, onWishlist, inWishlist, cate
         <div className="product-image">
           {item.image
             ? (
-              <img
+              <img loading="lazy" decoding="async"
                 src={item.image}
                 alt={item.name}
                 className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ${soldOut ? 'opacity-60 grayscale-[40%]' : ''}`}

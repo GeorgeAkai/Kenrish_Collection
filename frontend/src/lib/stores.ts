@@ -31,3 +31,12 @@ export const SEARCH_CATEGORIES = [
 
 export const SHOP_PHONE = '0708 440390'
 export const SHOP_PHONE_TEL = 'tel:+254708440390'
+
+
+/** WhatsApp number in international form, no '+', for wa.me links. */
+export const SHOP_WHATSAPP = '254708440390'
+
+/** A wa.me link that opens a chat with the shop, message prefilled. */
+export function whatsappLink(message: string) {
+  return `https://wa.me/${SHOP_WHATSAPP}?text=${encodeURIComponent(message)}`
+}

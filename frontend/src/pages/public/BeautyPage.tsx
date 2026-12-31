@@ -112,14 +112,14 @@ export default function BeautyPage() {
         </div>
 
         <div className="lg:order-1">
-          <p className="eyebrow mb-2">Expert care</p>
-          <h2 className="font-heading text-3xl lg:text-4xl font-semibold mb-2">Salon services</h2>
+          <p className="eyebrow mb-2">{t('beauty.expertCare')}</p>
+          <h2 className="font-heading text-3xl lg:text-4xl font-semibold mb-2">{t('beauty.salonServices')}</h2>
           <p className="text-muted-foreground mb-6">Prices in KES; your stylist confirms the final quote at the chair.</p>
           <ul className="divide-y divide-border border-y border-border">
             {services.map(s => (
               <li key={s.id} className="flex items-center gap-4 py-4">
                 <div className="w-14 h-14 rounded-xl overflow-hidden bg-gold-tint shrink-0 flex items-center justify-center">
-                  {s.image ? <img src={s.image} alt="" className="w-full h-full object-cover" /> : <Scissors size={20} className="text-gold-ink" />}
+                  {s.image ? <img loading="lazy" decoding="async" src={s.image} alt="" className="w-full h-full object-cover" /> : <Scissors size={20} className="text-gold-ink" />}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="font-heading text-lg font-semibold leading-tight">{s.name}</p>
@@ -133,7 +133,7 @@ export default function BeautyPage() {
             ))}
           </ul>
           <Link to="/beauty/services" className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-gold-ink hover:underline">
-            <Clock size={14} /> All services &amp; details <ArrowRight size={14} />
+            <Clock size={14} /> {t('beauty.allServices')} <ArrowRight size={14} />
           </Link>
         </div>
       </section>

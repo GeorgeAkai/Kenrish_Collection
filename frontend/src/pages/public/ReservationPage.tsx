@@ -8,6 +8,7 @@ import {
   CheckCircle, AlertCircle, XCircle, MinusCircle,
   CheckCircle2, Ban, Minus, CalendarOff, Sparkles,
 } from 'lucide-react'
+import { useReturnState } from '@/lib/loginRedirect'
 import api from '@/lib/axios'
 import { useAuth } from '@/contexts/AuthContext'
 import { useLanguage } from '@/contexts/LanguageContext'
@@ -187,6 +188,7 @@ export default function ReservationPage() {
   const { isAuthenticated } = useAuth()
   const { t, days: DAYS, months: MONTHS } = useLanguage()
   const navigate = useNavigate()
+  const back = useReturnState()
 
   // "Today" is the Nairobi calendar day, not the device's.
   const [ny, nm, nd] = nairobiDateKey().split('-').map(Number)
@@ -286,7 +288,7 @@ export default function ReservationPage() {
   }
 
   function openRequest(date?: string, time?: string) {
-    if (!isAuthenticated) { navigate('/login'); return }
+    if (!isAuthenticated) { navigate('/login', { state: back }); return }
     setForm({ service: '', reservation_date: date ?? '', reservation_time: time ?? '', notes: '' })
     setError('')
     setSuccess('')
@@ -526,7 +528,7 @@ export default function ReservationPage() {
               <p className="text-sm font-medium mb-1">{t('res.trackTitle')}</p>
               <p className="text-xs text-muted-foreground mb-4">{t('res.trackDesc')}</p>
               <button
-                onClick={() => navigate('/login')}
+                onClick={() => navigate('/login', { state: back })}
                 className="w-full max-w-xs bg-primary text-primary-foreground rounded-full py-2.5 text-sm font-semibold hover:opacity-90 transition-all"
               >
                 {t('res.signInToBook')}

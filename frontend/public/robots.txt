@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /django-admin/
+Disallow: /profile
+Disallow: /wishlist
+Disallow: /orders
+Disallow: /change-password
+Disallow: /reset-password
+Disallow: /forgot-password
+
+Sitemap: https://kenrishcollection.com/sitemap.xml

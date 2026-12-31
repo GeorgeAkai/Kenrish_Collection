@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { X, CalendarDays } from 'lucide-react'
 import api from '@/lib/axios'
 import { useAuth } from '@/contexts/AuthContext'
+import { useReturnState } from '@/lib/loginRedirect'
 import type { Service } from '@/lib/types'
+import { useLanguage } from '@/contexts/LanguageContext'
 
 interface FormSlot {
   time: string
@@ -42,7 +44,9 @@ export default function BookingModal({
   onBooked?: () => void
 }) {
   const { isAuthenticated } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
+  const back = useReturnState()
 
   const [form, setForm] = useState({
     service: initialServiceId ? String(initialServiceId) : '',
@@ -57,7 +61,7 @@ export default function BookingModal({
   const [success, setSuccess] = useState(false)
 
   useEffect(() => {
-    if (!isAuthenticated) { navigate('/login'); onClose() }
+    if (!isAuthenticated) { navigate('/login', { state: back }); onClose() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -74,27 +78,27 @@ export default function BookingModal({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!form.reservation_time) { setError('Select a time slot.'); return }
+    if (!form.reservation_time) { setError(t('booking.pickTime')); return }
     setSaving(true); setError('')
     try {
       await api.post('/reservations/', form)
       setSuccess(true)
       onBooked?.()
     } catch {
-      setError('Could not submit your booking. Please try again.')
+      setError(t('booking.failed'))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-      <div className="bg-card rounded-2xl shadow-pop w-full max-w-md max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-[70] sm:p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="booking-title">
+      <div className="bg-card rounded-t-3xl sm:rounded-2xl shadow-pop w-full sm:max-w-md max-h-[92vh] flex flex-col pb-safe">
         <div className="flex items-center justify-between p-5 border-b border-border shrink-0">
-          <h3 className="text-base font-semibold" style={{ fontFamily: 'var(--font-display, inherit)' }}>
-            {success ? 'Booking requested' : 'Book Appointment'}
+          <h3 id="booking-title" className="text-base font-semibold" style={{ fontFamily: 'var(--font-display, inherit)' }}>
+            {success ? t('booking.requested') : t('common.bookAppointment')}
           </h3>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted transition-colors">
+          <button onClick={onClose} aria-label={t('order.close')} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-muted transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -102,27 +106,29 @@ export default function BookingModal({
         {success ? (
           <div className="p-6 text-center">
             <CalendarDays size={32} className="mx-auto mb-3 text-primary" />
-            <p className="text-sm text-foreground mb-1">Your appointment request has been sent.</p>
-            <p className="text-xs text-muted-foreground mb-5">We'll confirm your slot shortly. Track it under My Bookings.</p>
-            <button onClick={onClose} className="btn-primary w-full">Done</button>
+            <p className="text-sm text-foreground mb-1">{t('booking.sent')}</p>
+            <p className="text-xs text-muted-foreground mb-5">{t('booking.sentBody')}</p>
+            <button onClick={onClose} className="btn-primary w-full">{t('booking.done')}</button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
             <div>
-              <label className="block text-sm font-medium mb-1">Stylist / service <span className="font-normal text-muted-foreground">(optional)</span></label>
+              <label htmlFor="booking-service" className="block text-sm font-medium mb-1">{t('booking.service')} <span className="font-normal text-muted-foreground">{t('profile.optional')}</span></label>
               <select
+                id="booking-service"
                 className="input-field"
                 value={form.service}
                 onChange={e => setForm(f => ({ ...f, service: e.target.value, reservation_time: '' }))}
               >
-                <option value="">Any available</option>
+                <option value="">{t('booking.anyService')}</option>
                 {services.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Date <span className="text-danger" aria-hidden="true">*</span></label>
+              <label htmlFor="booking-date" className="block text-sm font-medium mb-1">{t('booking.date')} <span className="text-danger" aria-hidden="true">*</span></label>
               <input
+                id="booking-date"
                 type="date"
                 required
                 min={nairobiDateKey()}
@@ -133,15 +139,15 @@ export default function BookingModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Time slot <span className="text-danger" aria-hidden="true">*</span></label>
+              <p id="booking-time-label" className="block text-sm font-medium mb-2">{t('booking.time')} <span className="text-danger" aria-hidden="true">*</span></p>
               {!form.reservation_date ? (
-                <p className="text-sm text-muted-foreground py-2">Choose a date first.</p>
+                <p className="text-sm text-muted-foreground py-2">{t('booking.dateFirst')}</p>
               ) : slotsLoading ? (
-                <p className="text-sm text-muted-foreground py-2">Loading times…</p>
+                <p className="text-sm text-muted-foreground py-2">{t('common.loading')}</p>
               ) : slots.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-2">No slots that day.</p>
+                <p className="text-sm text-muted-foreground py-2">{t('booking.noSlots')}</p>
               ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5" role="group" aria-labelledby="booking-time-label">
                   {slots.map(slot => {
                     const isSelected = form.reservation_time === slot.time
                     return (
@@ -150,7 +156,9 @@ export default function BookingModal({
                         type="button"
                         disabled={!slot.available}
                         onClick={() => setForm(f => ({ ...f, reservation_time: slot.time }))}
-                        className={`py-2 px-1 rounded-md text-xs font-medium transition-all border
+                        aria-pressed={isSelected}
+                        aria-label={slot.available ? formatSlotTime(slot.time) : t('booking.slotTaken', { time: formatSlotTime(slot.time) })}
+                        className={`h-10 px-1 rounded-md text-xs font-medium transition-all border
                           ${isSelected
                             ? 'bg-primary text-primary-foreground border-primary shadow-md'
                             : slot.available
@@ -167,8 +175,9 @@ export default function BookingModal({
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Notes <span className="font-normal text-muted-foreground">(optional)</span></label>
+              <label htmlFor="booking-notes" className="block text-sm font-medium mb-1">{t('booking.notes')} <span className="font-normal text-muted-foreground">{t('profile.optional')}</span></label>
               <textarea
+                id="booking-notes"
                 rows={2}
                 className="input-field resize-none"
                 value={form.notes}
@@ -176,10 +185,10 @@ export default function BookingModal({
               />
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
             <button type="submit" disabled={saving} className="btn-primary w-full disabled:opacity-60">
-              {saving ? 'Booking…' : 'Confirm Booking'}
+              {saving ? t('booking.booking') : t('booking.confirm')}
             </button>
           </form>
         )}

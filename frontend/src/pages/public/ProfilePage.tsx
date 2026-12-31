@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useAccentTheme, ACCENTS } from '@/contexts/AccentThemeContext'
 import api from '@/lib/axios'
+import { useLanguage } from '@/contexts/LanguageContext'
 import {
   Camera, Heart, ShoppingBag, CalendarDays, Lock, Sun, Moon, Trash2, User, AlertTriangle, Check,
 } from 'lucide-react'
@@ -18,6 +19,7 @@ interface Profile {
 }
 
 export default function ProfilePage() {
+  const { t, lang } = useLanguage()
   const { logout, user: authUser } = useAuth()
   const { theme, toggle: toggleTheme } = useTheme()
   const { accent, setAccent } = useAccentTheme()
@@ -59,9 +61,9 @@ export default function ProfilePage() {
     try {
       const { data } = await api.patch('/profile/', { bio, phone })
       setProfile(data)
-      setSaveMsg('Profile updated.')
+      setSaveMsg(t('profile.saved'))
     } catch {
-      setSaveMsg('Failed to save.')
+      setSaveMsg(t('profile.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -82,7 +84,7 @@ export default function ProfilePage() {
   if (!profile) {
     return (
       <div className="flex items-center justify-center h-64 text-muted-foreground text-sm">
-        Loading profile…
+        {t('common.loading')}
       </div>
     )
   }
@@ -103,8 +105,8 @@ export default function ProfilePage() {
           </div>
           <button
             onClick={() => fileRef.current?.click()}
-            className="absolute -bottom-1 -right-1 w-8 h-8 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-lg hover:opacity-90 transition-all"
-            aria-label="Change avatar"
+            className="absolute -bottom-1 -right-1 w-10 h-10 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-lg hover:opacity-90 transition-all"
+            aria-label={t('profile.changePhoto')}
           >
             <Camera size={14} />
           </button>
@@ -115,29 +117,32 @@ export default function ProfilePage() {
           <h1 className="text-2xl font-bold">{profile.username}</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{profile.email}</p>
           <p className="text-xs text-muted-foreground mt-1">
-            Member since {new Date(profile.date_joined).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })}
+            {t('profile.memberSince', { date: new Date(profile.date_joined).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { year: 'numeric', month: 'long' }) })}
           </p>
         </div>
       </div>
 
       {/* ── Edit Bio / Phone ── */}
       <div className="border border-border rounded-2xl p-5 mb-4">
-        <h2 className="font-semibold mb-4 flex items-center gap-2"><User size={16} /> Profile Details</h2>
+        <h2 className="font-semibold mb-4 flex items-center gap-2"><User size={16} /> {t('profile.details')}</h2>
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Bio <span className="font-normal text-muted-foreground">(optional)</span></label>
+            <label htmlFor="profile-bio" className="block text-xs font-medium text-muted-foreground mb-1">{t('profile.bio')} <span className="font-normal text-muted-foreground">{t('profile.optional')}</span></label>
             <textarea
+              id="profile-bio"
               value={bio}
               onChange={e => setBio(e.target.value)}
               maxLength={200}
               rows={2}
-              placeholder="Tell us a bit about yourself…"
+              placeholder={t('profile.bioPlaceholder')}
               className="input-field resize-none text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1">Phone <span className="font-normal text-muted-foreground">(optional)</span></label>
+            <label htmlFor="profile-phone" className="block text-xs font-medium text-muted-foreground mb-1">{t('profile.phone')} <span className="font-normal text-muted-foreground">{t('profile.optional')}</span></label>
             <input
+              id="profile-phone"
+              autoComplete="tel"
               type="tel"
               value={phone}
               onChange={e => setPhone(e.target.value)}
@@ -151,9 +156,9 @@ export default function ProfilePage() {
               disabled={saving}
               className="px-5 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition-all"
             >
-              {saving ? 'Saving…' : 'Save Changes'}
+              {saving ? t('auth.saving') : t('profile.save')}
             </button>
-            {saveMsg && <span className="text-xs text-muted-foreground">{saveMsg}</span>}
+            {saveMsg && <span role="status" className="text-xs text-muted-foreground">{saveMsg}</span>}
           </div>
         </div>
       </div>
@@ -161,10 +166,10 @@ export default function ProfilePage() {
       {/* ── Quick Links ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
         {[
-          { to: '/wishlist', icon: <Heart size={18} />, label: 'My Wishlist', desc: 'Items you\'ve saved' },
-          { to: '/orders', icon: <ShoppingBag size={18} />, label: 'My Orders', desc: 'Track your purchases' },
-          { to: '/reservation', icon: <CalendarDays size={18} />, label: 'Reservations', desc: 'Upcoming bookings' },
-          { to: '/change-password', icon: <Lock size={18} />, label: 'Change Password', desc: 'Update your password' },
+          { to: '/wishlist', icon: <Heart size={18} />, label: t('nav.wishlist'), desc: t('profile.wishlistDesc') },
+          { to: '/orders', icon: <ShoppingBag size={18} />, label: t('nav.orders'), desc: t('profile.ordersDesc') },
+          { to: '/beauty/reservations', icon: <CalendarDays size={18} />, label: t('profile.bookings'), desc: t('profile.bookingsDesc') },
+          { to: '/change-password', icon: <Lock size={18} />, label: t('nav.changePassword'), desc: t('profile.passwordDesc') },
         ].map(({ to, icon, label, desc }) => (
           <Link
             key={to}
@@ -182,7 +187,7 @@ export default function ProfilePage() {
 
       {/* ── Theme Setting ── */}
       <div className="border border-border rounded-2xl p-5 mb-4">
-        <h2 className="font-semibold mb-3">Theme</h2>
+        <h2 className="font-semibold mb-3">{t('profile.theme')}</h2>
         <div className="flex items-center gap-3">
           <button
             onClick={toggleTheme}
@@ -192,7 +197,7 @@ export default function ProfilePage() {
                 : 'border-border text-muted-foreground hover:border-muted-foreground'
             }`}
           >
-            <Sun size={15} /> Light
+            <Sun size={15} /> {t('nav.light')}
           </button>
           <button
             onClick={toggleTheme}
@@ -202,17 +207,18 @@ export default function ProfilePage() {
                 : 'border-border text-muted-foreground hover:border-muted-foreground'
             }`}
           >
-            <Moon size={15} /> Dark
+            <Moon size={15} /> {t('nav.dark')}
           </button>
         </div>
 
-        <p className="text-xs text-muted-foreground mt-5 mb-2.5">Accent colour</p>
+        <p className="text-xs text-muted-foreground mt-5 mb-2.5">{t('profile.accent')}</p>
         <div className="flex flex-wrap gap-3">
-          {ACCENTS.map(({ key, label, swatch }) => (
+          {ACCENTS.map(({ key, swatch }) => (
             <button
               key={key}
               onClick={() => setAccent(key)}
-              title={label}
+              title={t(`accent.${key}`)}
+              aria-pressed={accent === key}
               className={`flex items-center gap-2 pl-1.5 pr-3.5 py-1.5 rounded-full border-2 text-sm font-medium transition-all ${
                 accent === key
                   ? 'border-primary bg-primary/10 text-primary'
@@ -225,7 +231,7 @@ export default function ProfilePage() {
               >
                 {accent === key && <Check size={11} className="text-white" strokeWidth={3} />}
               </span>
-              {label}
+              {t(`accent.${key}`)}
             </button>
           ))}
         </div>
@@ -235,46 +241,42 @@ export default function ProfilePage() {
       {authUser?.is_staff ? (
         <div className="border border-border rounded-2xl p-5 opacity-60">
           <h2 className="font-semibold mb-1 flex items-center gap-2 text-muted-foreground">
-            <Trash2 size={16} /> Delete Account
+            <Trash2 size={16} /> {t('profile.deleteAccount')}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Admin accounts cannot be self-deleted. Contact a superuser via the Django admin panel.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('profile.staffCannotDelete')}</p>
         </div>
       ) : (
         <div className="border border-red-200 dark:border-red-900/50 rounded-2xl p-5">
           <h2 className="font-semibold text-red-600 dark:text-red-400 mb-4 flex items-center gap-2">
-            <Trash2 size={16} /> Delete Account
+            <Trash2 size={16} /> {t('profile.deleteAccount')}
           </h2>
           {!deleteConfirm ? (
             <button
               onClick={() => setDeleteConfirm(true)}
               className="px-4 py-2 rounded-xl border-2 border-red-400 text-red-600 dark:text-red-400 text-sm font-semibold hover:bg-red-50 dark:hover:bg-red-950/30 transition-all"
             >
-              Delete my account
+              {t('profile.deleteMine')}
             </button>
           ) : (
             <div className="bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-xl p-4">
               <div className="flex items-center gap-2 text-red-600 dark:text-red-400 mb-2">
                 <AlertTriangle size={16} />
-                <span className="text-sm font-semibold">This cannot be undone.</span>
+                <span className="text-sm font-semibold">{t('profile.cannotUndo')}</span>
               </div>
-              <p className="text-xs text-muted-foreground mb-3">
-                Your email, name, avatar, and phone will be permanently scrubbed. You will be signed out immediately.
-              </p>
+              <p className="text-xs text-muted-foreground mb-3">{t('profile.deleteWarning')}</p>
               <div className="flex gap-2">
                 <button
                   onClick={handleDeleteAccount}
                   disabled={deleting}
                   className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-60 transition-all"
                 >
-                  {deleting ? 'Erasing data…' : 'Yes, erase my data'}
+                  {deleting ? t('profile.erasing') : t('profile.eraseConfirm')}
                 </button>
                 <button
                   onClick={() => setDeleteConfirm(false)}
                   className="px-4 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:bg-muted transition-colors"
                 >
-                  Cancel
+                  {t('order.cancel')}
                 </button>
               </div>
             </div>

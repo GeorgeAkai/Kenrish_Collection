@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 from . import views, receipt_views
+from . import password_reset
 
 urlpatterns = [
     # --- Auth ---
@@ -10,6 +11,8 @@ urlpatterns = [
     path('auth/me/', views.me_view, name='api-me'),
     path('auth/change-password/request/', views.change_password_request, name='api-change-password-request'),
     path('auth/change-password/confirm/', views.change_password_confirm, name='api-change-password-confirm'),
+    path('auth/password-reset/request/', password_reset.password_reset_request, name='api-password-reset-request'),
+    path('auth/password-reset/confirm/', password_reset.password_reset_confirm, name='api-password-reset-confirm'),
     path('profile/', views.profile_view, name='api-profile'),
     path('profile/delete/', views.delete_account, name='api-delete-account'),
 

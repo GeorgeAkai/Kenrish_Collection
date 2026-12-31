@@ -4,12 +4,30 @@ import { useAuth } from '@/contexts/AuthContext'
 import api from '@/lib/axios'
 import { Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react'
 import { LOGO_URL } from '@/lib/brand'
+import { useLanguage } from '@/contexts/LanguageContext'
+
+/** The server answers in English; show the messages we know in the customer's language. */
+function serverMessage(msg: string | undefined, t: (k: string, v?: Record<string, string | number>) => string) {
+  if (!msg) return undefined
+  const sent = msg.match(/^Code sent to (.+)\.$/)
+  if (sent) return t('changePw.codeSent', { email: sent[1] })
+  const known: Record<string, string> = {
+    'Current password is incorrect.': 'changePw.wrongCurrent',
+    'Incorrect code.': 'changePw.wrongCode',
+    'Code has expired. Please start over.': 'changePw.codeExpired',
+    'No pending password change. Please start over.': 'changePw.codeExpired',
+    'No email address on your account.': 'changePw.noEmail',
+    'Password changed successfully. Please log in again.': 'changePw.done',
+  }
+  return known[msg] ? t(known[msg]) : msg
+}
 
 type Step = 'form' | 'verify'
 
 export default function ChangePasswordPage() {
   const { logout } = useAuth()
   const navigate = useNavigate()
+  const { t } = useLanguage()
 
   const [step, setStep] = useState<Step>('form')
   const [currentPw, setCurrentPw] = useState('')
@@ -23,25 +41,25 @@ export default function ChangePasswordPage() {
   const [loading, setLoading] = useState(false)
 
   const pwStrength = newPw.length >= 12 ? 3 : newPw.length >= 8 ? 2 : newPw.length >= 4 ? 1 : 0
-  const strengthLabel = ['', 'Weak', 'Fair', 'Strong'][pwStrength]
+  const strengthLabel = ['', t('signup.weak'), t('signup.fair'), t('signup.strong')][pwStrength]
   const strengthColor = ['', 'bg-red-400', 'bg-amber-400', 'bg-green-500'][pwStrength]
 
   async function handleRequestCode(e: FormEvent) {
     e.preventDefault()
     setError('')
-    if (newPw !== confirmPw) { setError('New passwords do not match.'); return }
-    if (newPw.length < 8) { setError('New password must be at least 8 characters.'); return }
+    if (newPw !== confirmPw) { setError(t('auth.passwordMismatch')); return }
+    if (newPw.length < 8) { setError(t('auth.passwordMin')); return }
     setLoading(true)
     try {
       const { data } = await api.post('/auth/change-password/request/', {
         current_password: currentPw,
         new_password: newPw,
       })
-      setInfo(data.message)
+      setInfo(serverMessage(data.message, t) ?? '')
       setStep('verify')
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error
-      setError(msg ?? 'Failed to send code. Please try again.')
+      setError(serverMessage(msg, t) ?? t('changePw.sendFailed'))
     } finally {
       setLoading(false)
     }
@@ -53,14 +71,14 @@ export default function ChangePasswordPage() {
     setLoading(true)
     try {
       const { data } = await api.post('/auth/change-password/confirm/', { code })
-      setInfo(data.message)
+      setInfo(serverMessage(data.message, t) ?? '')
       setTimeout(() => {
         logout()
         navigate('/login', { replace: true })
       }, 1500)
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { error?: string } } }).response?.data?.error
-      setError(msg ?? 'Invalid or expired code.')
+      setError(serverMessage(msg, t) ?? t('changePw.codeExpired'))
     } finally {
       setLoading(false)
     }
@@ -71,9 +89,9 @@ export default function ChangePasswordPage() {
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
           <img src={LOGO_URL} alt="Kenrish Collection" className="h-20 w-auto object-contain mx-auto mb-4" />
-          <h1 className="text-2xl font-bold">Change Password</h1>
+          <h1 className="text-2xl font-bold">{t('changePw.title')}</h1>
           <p className="text-muted-foreground text-sm mt-1">
-            {step === 'form' ? 'Enter your current and new password' : 'Enter the code sent to your email'}
+            {step === 'form' ? t('changePw.subtitle') : t('changePw.enterCode')}
           </p>
         </div>
 
@@ -86,9 +104,10 @@ export default function ChangePasswordPage() {
         {step === 'form' ? (
           <form onSubmit={handleRequestCode} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1.5">Current Password <span className="text-danger" aria-hidden="true">*</span></label>
+              <label htmlFor="cp-current" className="block text-sm font-medium mb-1.5">{t('changePw.current')} <span className="text-danger" aria-hidden="true">*</span></label>
               <div className="relative">
                 <input
+                  id="cp-current"
                   type={showCurrent ? 'text' : 'password'}
                   required
                   className="input-field pr-10"
@@ -97,6 +116,7 @@ export default function ChangePasswordPage() {
                   placeholder="••••••••"
                 />
                 <button type="button" onClick={() => setShowCurrent(s => !s)}
+                  aria-label={showCurrent ? t('auth.hidePassword') : t('auth.showPassword')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                   {showCurrent ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -104,9 +124,10 @@ export default function ChangePasswordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1.5">New Password <span className="text-danger" aria-hidden="true">*</span></label>
+              <label htmlFor="cp-new" className="block text-sm font-medium mb-1.5">{t('auth.newPassword')} <span className="text-danger" aria-hidden="true">*</span></label>
               <div className="relative">
                 <input
+                  id="cp-new"
                   type={showNew ? 'text' : 'password'}
                   required
                   className="input-field pr-10"
@@ -115,6 +136,7 @@ export default function ChangePasswordPage() {
                   placeholder="••••••••"
                 />
                 <button type="button" onClick={() => setShowNew(s => !s)}
+                  aria-label={showNew ? t('auth.hidePassword') : t('auth.showPassword')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                   {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -131,8 +153,9 @@ export default function ChangePasswordPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1.5">Confirm New Password <span className="text-danger" aria-hidden="true">*</span></label>
+              <label htmlFor="cp-confirm" className="block text-sm font-medium mb-1.5">{t('auth.confirmPassword')} <span className="text-danger" aria-hidden="true">*</span></label>
               <input
+                id="cp-confirm"
                 type={showNew ? 'text' : 'password'}
                 required
                 className="input-field"
@@ -151,7 +174,7 @@ export default function ChangePasswordPage() {
             <button type="submit" disabled={loading}
               className="w-full bg-primary text-primary-foreground rounded-xl py-2.5 text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition-all flex items-center justify-center gap-2">
               <KeyRound size={15} />
-              {loading ? 'Sending code…' : 'Send verification code'}
+              {loading ? t('auth.sending') : t('changePw.sendCode')}
             </button>
           </form>
         ) : (
@@ -163,8 +186,9 @@ export default function ChangePasswordPage() {
             )}
 
             <div>
-              <label className="block text-sm font-medium mb-1.5">Verification Code <span className="text-danger" aria-hidden="true">*</span></label>
+              <label htmlFor="cp-code" className="block text-sm font-medium mb-1.5">{t('changePw.code')} <span className="text-danger" aria-hidden="true">*</span></label>
               <input
+                id="cp-code"
                 type="text"
                 required
                 inputMode="numeric"
@@ -175,7 +199,7 @@ export default function ChangePasswordPage() {
                 placeholder="000000"
                 autoFocus
               />
-              <p className="text-xs text-muted-foreground mt-1.5 text-center">Enter the 6-digit code from your email</p>
+              <p className="text-xs text-muted-foreground mt-1.5 text-center">{t('changePw.codeHint')}</p>
             </div>
 
             {error && (
@@ -193,12 +217,12 @@ export default function ChangePasswordPage() {
             <button type="submit" disabled={loading || code.length !== 6}
               className="w-full bg-primary text-primary-foreground rounded-xl py-2.5 text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition-all flex items-center justify-center gap-2">
               <ShieldCheck size={15} />
-              {loading ? 'Confirming…' : 'Confirm change'}
+              {loading ? t('changePw.confirming') : t('changePw.confirm')}
             </button>
 
             <button type="button" onClick={() => { setStep('form'); setError(''); setCode('') }}
               className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-1">
-              ← Back
+              ← {t('changePw.back')}
             </button>
           </form>
         )}

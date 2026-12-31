@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Star } from 'lucide-react'
 import api from '@/lib/axios'
 import { useAuth } from '@/contexts/AuthContext'
+import { useGoToLogin } from '@/lib/loginRedirect'
+import { useLanguage } from '@/contexts/LanguageContext'
 
 interface Props {
   type: 'products' | 'handbags' | 'clothes'
@@ -12,20 +14,22 @@ interface Props {
 
 export default function RatingWidget({ type, itemId, currentRating, onRated }: Props) {
   const { isAuthenticated } = useAuth()
+  const goToLogin = useGoToLogin()
   const [hover, setHover] = useState(0)
   const [submitting, setSubmitting] = useState(false)
-  const [message, setMessage] = useState('')
+  const { t } = useLanguage()
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   async function rate(value: number) {
-    if (!isAuthenticated) { window.location.href = '/login'; return }
+    if (!isAuthenticated) { goToLogin(); return }
     setSubmitting(true)
     try {
       const { data } = await api.post(`/${type}/${itemId}/rate/`, { value })
       onRated(data.average_rating)
-      setMessage('Rating saved!')
-      setTimeout(() => setMessage(''), 2000)
+      setMessage({ ok: true, text: t('rating.saved') })
+      setTimeout(() => setMessage(null), 2000)
     } catch {
-      setMessage('Could not save rating.')
+      setMessage({ ok: false, text: t('rating.failed') })
     } finally {
       setSubmitting(false)
     }
@@ -42,7 +46,7 @@ export default function RatingWidget({ type, itemId, currentRating, onRated }: P
             onMouseEnter={() => setHover(star)}
             onMouseLeave={() => setHover(0)}
             onClick={() => rate(star)}
-            aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
+            aria-label={t('rating.rateN', { n: star })}
           >
             <Star
               size={22}
@@ -53,11 +57,11 @@ export default function RatingWidget({ type, itemId, currentRating, onRated }: P
         ))}
       </div>
       <span className="text-sm text-muted-foreground">
-        {currentRating > 0 ? currentRating.toFixed(1) : 'Not yet rated'}
+        {currentRating > 0 ? currentRating.toFixed(1) : t('rating.notYet')}
       </span>
       {message && (
-        <span className={`text-xs font-medium ${message.includes('saved') ? 'text-green-600' : 'text-destructive'}`}>
-          {message}
+        <span role="status" className={`text-xs font-medium ${message.ok ? 'text-success' : 'text-destructive'}`}>
+          {message.text}
         </span>
       )}
     </div>

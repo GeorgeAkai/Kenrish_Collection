@@ -64,7 +64,7 @@ export default function OffersPage() {
               <div key={offer.id} className="product-card group overflow-hidden">
                 {offer.image && (
                   <div className="relative aspect-video overflow-hidden">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={offer.image}
                       alt={offer.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import PageSpinner from '@/components/PageSpinner'
 import type { LucideIcon } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -320,7 +321,7 @@ export default function AdminLayout() {
         </header>
 
         <main className="flex-1 p-4 lg:p-7 overflow-auto">
-          <Outlet />
+          <Suspense fallback={<PageSpinner />}><Outlet /></Suspense>
         </main>
       </div>
     </div>

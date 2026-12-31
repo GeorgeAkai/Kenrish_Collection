@@ -1,19 +1,23 @@
+import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Sparkles, Scissors, Image, CalendarDays } from 'lucide-react'
+import PageSpinner from '@/components/PageSpinner'
+import { useLanguage } from '@/contexts/LanguageContext'
 
 const SUBNAV = [
-  { to: '/beauty/products', label: 'Beauty Products', icon: Sparkles },
-  { to: '/beauty/services', label: 'Beauty Services', icon: Scissors },
-  { to: '/beauty/gallery', label: 'Gallery', icon: Image },
-  { to: '/beauty/reservations', label: 'Reservations', icon: CalendarDays },
+  { to: '/beauty/products', labelKey: 'search.beautyProducts', icon: Sparkles },
+  { to: '/beauty/services', labelKey: 'store.beauty', icon: Scissors },
+  { to: '/beauty/gallery', labelKey: 'nav.gallery', icon: Image },
+  { to: '/beauty/reservations', labelKey: 'profile.bookings', icon: CalendarDays },
 ]
 
 export default function BeautyLayout() {
+  const { t } = useLanguage()
   return (
     <div>
       <div className="border-b border-border bg-card/60">
-        <nav className="max-w-6xl mx-auto px-5 flex gap-1 overflow-x-auto no-scrollbar">
-          {SUBNAV.map(({ to, label, icon: Icon }) => (
+        <nav aria-label={t('store.beauty')} className="max-w-6xl mx-auto px-5 flex gap-1 overflow-x-auto no-scrollbar">
+          {SUBNAV.map(({ to, labelKey, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -25,12 +29,12 @@ export default function BeautyLayout() {
                 }`
               }
             >
-              <Icon size={14} /> {label}
+              <Icon size={14} /> {t(labelKey)}
             </NavLink>
           ))}
         </nav>
       </div>
-      <Outlet />
+      <Suspense fallback={<PageSpinner />}><Outlet /></Suspense>
     </div>
   )
 }

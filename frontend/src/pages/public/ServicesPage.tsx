@@ -54,7 +54,7 @@ export default function ServicesPage() {
               >
                 {s.image ? (
                   <div className="relative h-52 overflow-hidden bg-muted">
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={s.image}
                       alt={s.name}
                       className="w-full h-full object-contain"
@@ -98,9 +98,9 @@ export default function ServicesPage() {
                             : <>From {formatKES(s.price_from)}</>}
                         </p>
                       ) : (
-                        <p className="text-sm text-muted-foreground italic">Price on request</p>
+                        <p className="text-sm text-muted-foreground italic">{t('bservices.priceOnRequest')}</p>
                       )}
-                      <p className="text-xs text-muted-foreground mt-0.5">Price range, varies by complexity</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{t('services.rangeNote')}</p>
                     </div>
                     <Link
                       to="/reservation"

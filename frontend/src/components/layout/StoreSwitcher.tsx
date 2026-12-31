@@ -11,7 +11,7 @@ export default function StoreSwitcher({ active, variant = 'bar' }: { active: Sto
   const tabs = variant === 'tabs'
   return (
     <nav
-      aria-label="Stores"
+      aria-label={t('nav.stores')}
       className={tabs
         ? 'grid grid-cols-2 gap-1 p-1 rounded-full bg-secondary'
         : 'inline-flex gap-1 p-1 rounded-full bg-card border border-border'}

@@ -302,6 +302,12 @@ EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')  # Set this in your environme
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')  # Set this in your environment variables
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'noreply@kenrish.com')
 
+# Public address of the site, used in emailed links (password reset), the
+# sitemap and canonical URLs. Never derived from the request's Host header.
+SITE_URL = os.getenv('SITE_URL', 'https://kenrishcollection.com')
+# Password reset links expire after 1 hour (Django's default is 3 days).
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
 # For development, you can use console backend to see emails in terminal
 if DEBUG:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'

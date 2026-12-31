@@ -30,7 +30,7 @@ export default function HandbagsPage() {
       .then(r => setData(r.data))
       .catch(() => {
         setError(true)
-        toast.error("Couldn't load handbags. Check your connection and try again.")
+        toast.error(t('common.loadErrorToast'))
       })
       .finally(() => setLoading(false))
   }, [page, search])

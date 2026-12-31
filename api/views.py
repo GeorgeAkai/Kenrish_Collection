@@ -319,12 +319,21 @@ def product_list(request):
     return paginator.get_paginated_response(serializer.data)
 
 
+def _hidden_from(request, obj):
+    """Unpublished (staged) catalogue items are for staff only: customers get a 404,
+    as if the item did not exist, on every customer-facing endpoint."""
+    user = getattr(request, 'user', None)
+    return not obj.is_published and not (user is not None and user.is_staff)
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def product_detail(request, pk):
     try:
         obj = Product.objects.get(pk=pk)
     except Product.DoesNotExist:
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if _hidden_from(request, obj):
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     log_event(request, 'product_view', path=request.path, object_type='product', object_id=obj.id, object_name=obj.name)
     return Response(ProductDetailSerializer(obj, context={'request': request}).data)
@@ -349,6 +358,8 @@ def handbag_detail(request, pk):
     try:
         obj = Handbag.objects.get(pk=pk)
     except Handbag.DoesNotExist:
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if _hidden_from(request, obj):
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     log_event(request, 'product_view', path=request.path, object_type='handbag', object_id=obj.id, object_name=obj.name)
     return Response(HandbagDetailSerializer(obj, context={'request': request}).data)
@@ -382,6 +393,8 @@ def clothes_detail(request, pk):
     try:
         obj = Clothes.objects.get(pk=pk)
     except Clothes.DoesNotExist:
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if _hidden_from(request, obj):
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     log_event(request, 'product_view', path=request.path, object_type='clothes', object_id=obj.id, object_name=obj.name)
     return Response(ClothesDetailSerializer(obj, context={'request': request}).data)
@@ -488,6 +501,8 @@ def rate_product(request, pk):
         product = Product.objects.get(pk=pk)
     except Product.DoesNotExist:
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if _hidden_from(request, product):
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     value = request.data.get('value')
     if value is None:
         return Response({'detail': 'value is required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -513,6 +528,8 @@ def rate_handbag(request, pk):
         handbag = Handbag.objects.get(pk=pk)
     except Handbag.DoesNotExist:
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if _hidden_from(request, handbag):
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     value = request.data.get('rating')
     if value is None:
         return Response({'detail': 'rating is required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -537,6 +554,8 @@ def rate_clothes(request, pk):
     try:
         clothes = Clothes.objects.get(pk=pk)
     except Clothes.DoesNotExist:
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if _hidden_from(request, clothes):
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     value = request.data.get('rating')
     if value is None:
@@ -574,6 +593,9 @@ def wishlist_product(request, pk):
         product = Product.objects.get(pk=pk)
     except Product.DoesNotExist:
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    # Removing still works after an item is unpublished; adding does not.
+    if request.method == 'POST' and _hidden_from(request, product):
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     wishlist, _ = Wishlist.objects.get_or_create(user=request.user)
     if request.method == 'POST':
         wishlist.products.add(product)
@@ -590,6 +612,9 @@ def wishlist_handbag(request, pk):
         handbag = Handbag.objects.get(pk=pk)
     except Handbag.DoesNotExist:
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    # Removing still works after an item is unpublished; adding does not.
+    if request.method == 'POST' and _hidden_from(request, handbag):
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     wishlist, _ = Wishlist.objects.get_or_create(user=request.user)
     if request.method == 'POST':
         wishlist.handbags.add(handbag)
@@ -605,6 +630,9 @@ def wishlist_clothes(request, pk):
     try:
         clothes = Clothes.objects.get(pk=pk)
     except Clothes.DoesNotExist:
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+    # Removing still works after an item is unpublished; adding does not.
+    if request.method == 'POST' and _hidden_from(request, clothes):
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     wishlist, _ = Wishlist.objects.get_or_create(user=request.user)
     if request.method == 'POST':
@@ -2622,13 +2650,33 @@ def create_order(request):
     from django.db import transaction as db_tx
     from decimal import Decimal
 
+    # The same item may appear on several lines: check stock against the total asked for.
+    requested = {}
+    for d in items_data:
+        key = (d['item_type'], d['item_id'])
+        requested[key] = requested.get(key, 0) + d['quantity']
+
     with db_tx.atomic():
         total = Decimal('0')
         order_items = []
         for d in items_data:
             item = _resolve_item(d['item_type'], d['item_id'])
-            if item is None:
+            if item is None or _hidden_from(request, item):
                 return Response({'detail': f"{d['item_type'].capitalize()} {d['item_id']} not found."}, status=status.HTTP_404_NOT_FOUND)
+            wanted = requested[(d['item_type'], d['item_id'])]
+            if wanted > item.stock_quantity:
+                # An order is a request the shop confirms; stock moves when the sale is
+                # recorded. Still, never accept more than the shop has on the shelf.
+                available = item.stock_quantity
+                return Response({
+                    'detail': (f'{item.name} is sold out.' if available <= 0
+                               else f'Only {available} of {item.name} left. Please lower the quantity.'),
+                    'code': 'out_of_stock',
+                    'item_type': d['item_type'],
+                    'item_id': item.pk,
+                    'item_name': item.name,
+                    'available': available,
+                }, status=status.HTTP_400_BAD_REQUEST)
             # Price comes from the item, never from the client (a ranged item bills at its minimum).
             unit_price = item.price
             subtotal = Decimal(str(d['quantity'])) * unit_price

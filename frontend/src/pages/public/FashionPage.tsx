@@ -3,6 +3,7 @@ import api from '@/lib/axios'
 import CatalogueCard from '@/components/CatalogueCard'
 import { useWishlist } from '@/hooks/useWishlist'
 import type { Handbag, Clothes, ClothesCategory, PaginatedResponse } from '@/lib/types'
+import { useLanguage } from '@/contexts/LanguageContext'
 
 /** 'all', 'handbags', or a clothes category slug (men, women, kids, ...). */
 type ChipKey = string
@@ -23,7 +24,10 @@ interface FashionItem {
 
 export default function FashionPage() {
   const [items, setItems] = useState<FashionItem[]>([])
+  const { t } = useLanguage()
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [chip, setChip] = useState<ChipKey>('all')
   const [categories, setCategories] = useState<ClothesCategory[]>([])
   const { isInWishlist, toggle } = useWishlist()
@@ -43,12 +47,13 @@ export default function FashionPage() {
         })),
       ]
       setItems(merged)
-    }).catch(console.error).finally(() => setLoading(false))
-  }, [])
+      setFailed(false)
+    }).catch(() => setFailed(true)).finally(() => setLoading(false))
+  }, [attempt])
 
   const chips: { key: ChipKey; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'handbags', label: 'Handbags' },
+    { key: 'all', label: t('fashion.all') },
+    { key: 'handbags', label: t('nav.handbags') },
     ...categories.map(c => ({ key: c.slug, label: c.name })),
   ]
   const filtered = chip === 'all' ? items
@@ -58,18 +63,19 @@ export default function FashionPage() {
   return (
     <div className="max-w-6xl mx-auto px-5 py-12">
       <div className="mb-8">
-        <h1 className="text-4xl font-semibold mb-3" style={{ fontFamily: "'Playfair Display', Georgia, serif", letterSpacing: '-0.01em' }}>
-          Fashion
+        <h1 className="text-4xl font-semibold mb-3 font-heading" style={{ letterSpacing: '-0.01em' }}>
+          {t('store.fashion')}
         </h1>
-        <p className="text-muted-foreground max-w-lg">Handbags and attire for men, women and kids, browse the full collection in one place.</p>
+        <p className="text-muted-foreground max-w-lg">{t('fashion.subtitle')}</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 mb-8">
+      <div className="flex flex-wrap items-center gap-2 mb-8" role="group" aria-label={t('fashion.filter')}>
         {chips.map(({ key, label }) => (
           <button
             key={key}
             onClick={() => setChip(key)}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
+            aria-pressed={chip === key}
+            className={`h-10 px-4 rounded-full text-sm font-medium border transition-colors ${
               chip === key
                 ? 'bg-primary text-primary-foreground border-primary'
                 : 'border-border text-muted-foreground hover:text-foreground'
@@ -78,13 +84,20 @@ export default function FashionPage() {
             {label}
           </button>
         ))}
-        <span className="ml-auto text-xs text-muted-foreground">{filtered.length} items</span>
+        <span className="ml-auto text-xs text-muted-foreground">{t('fashion.count', { n: filtered.length })}</span>
       </div>
 
       {loading ? (
-        <p className="text-center text-muted-foreground py-20">Loading…</p>
+        <p className="text-center text-muted-foreground py-20">{t('common.loading')}</p>
+      ) : failed ? (
+        <div className="text-center py-20" role="alert">
+          <p className="text-muted-foreground mb-4">{t('common.loadError')}</p>
+          <button onClick={() => { setLoading(true); setAttempt(a => a + 1) }} className="h-11 px-5 rounded-full bg-primary text-primary-foreground text-sm font-semibold">
+            {t('detail.retry')}
+          </button>
+        </div>
       ) : filtered.length === 0 ? (
-        <p className="text-center text-muted-foreground py-20">Nothing here yet.</p>
+        <p className="text-center text-muted-foreground py-20">{t('fashion.empty')}</p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-5">
           {filtered.map(item => (

@@ -4,6 +4,7 @@ import { BrowserRouter, useLocation } from 'react-router-dom'
 import './index.css'
 import './styles/modern-cosmetics.css'
 import App from './App.tsx'
+import { registerServiceWorker } from './lib/serviceWorker'
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -20,8 +21,4 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {})
-  })
-}
+if (import.meta.env.PROD) registerServiceWorker()

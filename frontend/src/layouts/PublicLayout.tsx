@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type FormEvent } from 'react'
+import { Suspense, useState, useEffect, useRef, type FormEvent } from 'react'
 import { Link, Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -9,6 +9,7 @@ import {
   ShoppingBag, Images, Info, Package, Shirt,
 } from 'lucide-react'
 import api from '@/lib/axios'
+import PageSpinner from '@/components/PageSpinner'
 import { LOGO_URL } from '@/lib/brand'
 import { STORES, SEARCH_CATEGORIES, SHOP_PHONE, SHOP_PHONE_TEL, storeForPath } from '@/lib/stores'
 import StoreSwitcher from '@/components/layout/StoreSwitcher'
@@ -222,9 +223,9 @@ function MobileDrawer({ onClose, wishCount, hasOffers }: { onClose: () => void; 
 
           <p className={group}>{t('nav.preferences')}</p>
           <div className="grid grid-cols-2 gap-2 px-1">
-            <Segmented label="Language" value={lang} onChange={setLang}
+            <Segmented label={t('nav.language')} value={lang} onChange={setLang}
               options={[{ value: 'en', label: 'English' }, { value: 'sw', label: 'Swahili' }]} />
-            <Segmented label="Appearance" value={theme} onChange={v => { if (v !== theme) toggleTheme() }}
+            <Segmented label={t('nav.appearance')} value={theme} onChange={v => { if (v !== theme) toggleTheme() }}
               options={[
                 { value: 'light', label: t('nav.light'), icon: <Sun size={14} /> },
                 { value: 'dark', label: t('nav.dark'), icon: <Moon size={14} /> },
@@ -305,10 +306,10 @@ export default function PublicLayout() {
             <span className="w-px h-5 bg-border" />
             <button onClick={() => setLang(lang === 'en' ? 'sw' : 'en')}
               className="h-8 px-3 rounded-full hover:bg-card font-semibold text-foreground"
-              aria-label={lang === 'en' ? 'Switch to Swahili' : 'Switch to English'}>
+              aria-label={lang === 'en' ? 'Switch to Swahili' : 'Badilisha kwenda Kiingereza'}>
               {lang === 'en' ? 'Swahili' : 'English'}
             </button>
-            <button onClick={toggleTheme} className="w-8 h-8 rounded-full hover:bg-card flex items-center justify-center text-foreground" aria-label="Toggle theme">
+            <button onClick={toggleTheme} className="w-8 h-8 rounded-full hover:bg-card flex items-center justify-center text-foreground" aria-label={t(theme === 'dark' ? 'nav.useLight' : 'nav.useDark')}>
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
             </button>
           </div>
@@ -400,7 +401,7 @@ export default function PublicLayout() {
       {menuOpen && <MobileDrawer onClose={() => setMenuOpen(false)} wishCount={wishCount} hasOffers={hasActiveOffers} />}
 
       <main className="flex-1">
-        <Outlet />
+        <Suspense fallback={<PageSpinner />}><Outlet /></Suspense>
       </main>
 
       <SiteFooter hasOffers={hasActiveOffers} />

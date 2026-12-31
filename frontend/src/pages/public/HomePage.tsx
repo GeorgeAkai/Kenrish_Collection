@@ -28,7 +28,7 @@ function ItemCard({ item, href }: { item: Product | Handbag | Clothes; href: str
     <Link to={href} className="group block product-card">
       <div className="product-image">
         {item.image
-          ? <img src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
+          ? <img loading="lazy" decoding="async" src={item.image} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" />
           : (
             <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground gap-2 bg-muted">
               <Sparkles size={24} className="text-primary/30" />
@@ -270,8 +270,8 @@ export default function HomePage() {
                     style={{ background: 'radial-gradient(ellipse 70% 60% at 50% 40%, rgba(212,142,192,0.5) 0%, transparent 70%)' }} />
                   <Sparkles size={48} className="text-primary/60 relative z-10" />
                   <div className="text-center relative z-10">
-                    <p className="text-sm font-semibold text-primary">New Collection</p>
-                    <p className="text-xs text-muted-foreground mt-1">Premium Fashion &amp; Beauty</p>
+                    <p className="text-sm font-semibold text-primary">{t('home.newCollection')}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{t('home.premium')}</p>
                   </div>
                   <div className="grid grid-cols-2 gap-2 w-full relative z-10">
                     {['Beauty', 'Handbags', 'Clothing', 'Services'].map(label => (
@@ -309,7 +309,7 @@ export default function HomePage() {
       <section className="py-20 px-5 bg-background">
         <div className="max-w-7xl mx-auto">
           <div className="text-center mb-14">
-            <p className="text-xs font-semibold text-primary mb-2.5 tracking-[0.18em] uppercase">One Boutique, Two Worlds</p>
+            <p className="text-xs font-semibold text-primary mb-2.5 tracking-[0.18em] uppercase">{t('home.oneBoutique')}</p>
             <h2
               className="text-3xl lg:text-4xl font-semibold"
               style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
@@ -397,7 +397,7 @@ export default function HomePage() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search by name or description…"
+              placeholder={t('home.searchPlaceholder')}
               className="w-full pl-10 pr-9 py-2.5 rounded-full border border-border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring"
             />
             {search && (
@@ -450,7 +450,7 @@ export default function HomePage() {
       {data?.featured_clothes && data.featured_clothes.length > 0 && (
         <section className="py-24 max-w-7xl mx-auto px-6">
           <div className="relative rounded-3xl overflow-hidden min-h-[380px] flex items-center" style={{ background: 'var(--sidebar)' }}>
-            <img
+            <img loading="lazy" decoding="async"
               src="https://images.unsplash.com/photo-1441984904996-e0b6ba687e04?w=1400&h=700&fit=crop&auto=format"
               alt="Clothing boutique interior"
               className="absolute inset-0 w-full h-full object-cover opacity-30"
@@ -524,7 +524,7 @@ export default function HomePage() {
                 >
                   {svc.image ? (
                     <div className="relative h-56 overflow-hidden bg-muted">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={svc.image}
                         alt={svc.name}
                         className="w-full h-full object-contain"
@@ -598,7 +598,7 @@ export default function HomePage() {
                 <div key={offer.id} className="group relative overflow-hidden rounded-2xl border border-border bg-card card-hover">
                   {offer.image && (
                     <div className="h-52 overflow-hidden">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={offer.image}
                         alt={offer.name}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

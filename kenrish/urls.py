@@ -103,14 +103,28 @@ urlpatterns += [
     path('terms-of-service/', terms_of_service, name='terms-of-service'),
 ]
 
+# ---------- Sitemap (robots.txt is a static file in frontend/public) ----------
+from kenrish.seo import render_spa_index, sitemap_xml
+
+urlpatterns += [path('sitemap.xml', sitemap_xml, name='sitemap')]
+
 # ---------- React SPA catch-all (must be last) ----------
-from django.http import FileResponse, HttpResponseNotFound
+from django.http import HttpResponseNotFound
+
+_index_cache = {'key': None, 'html': ''}
+
 
 def react_index(request):
+    """Serve the SPA's index.html with this page's title, description,
+    canonical link and share-preview tags filled in (see kenrish/seo.py)."""
     index = settings.REACT_APP_DIR / 'index.html'
-    if index.exists():
-        return FileResponse(open(index, 'rb'))
-    return HttpResponseNotFound('React build not found.')
+    try:
+        mtime = index.stat().st_mtime
+    except FileNotFoundError:
+        return HttpResponseNotFound('React build not found.')
+    if _index_cache['key'] != (str(index), mtime):
+        _index_cache.update(key=(str(index), mtime), html=index.read_text(encoding='utf-8'))
+    return render_spa_index(request, _index_cache['html'])
 
 # Excludes api/, django-admin/, media/, static/, everything else goes to React
 urlpatterns += [re_path(r'^(?!api/|django-admin/|media/|static/).*$', react_index)]
