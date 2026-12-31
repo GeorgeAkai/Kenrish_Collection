@@ -8,6 +8,7 @@ import { useLanguage } from '@/contexts/LanguageContext'
 import { LOGO_URL } from '@/lib/brand'
 import TodaySchedule from '@/components/TodaySchedule'
 import ShopStatusWatch from '@/components/ShopStatusWatch'
+import HomeHolidayBanner from '@/components/HolidayBanner'
 import BookingModal from '@/components/beauty/BookingModal'
 import type { PublicSlot } from '@/lib/slots'
 
@@ -191,6 +192,9 @@ export default function HomePage() {
   return (
     <div className="overflow-hidden">
       <ShopStatusWatch />
+
+      {/* Holiday greeting the admin scheduled for this week (Admin → Offers) */}
+      <HomeHolidayBanner />
 
       {/* ═══ HERO ════════════════════════════════════════════════════════ */}
       <section className="relative min-h-[90vh] flex items-center gradient-hero overflow-hidden">

@@ -878,3 +878,37 @@ class CustomerReview(models.Model):
     def __str__(self):
         return f'{self.customer_name} ({self.rating}/5)'
 
+
+class HolidayBanner(models.Model):
+    """A festive message shown above the home-page hero between two dates (Nairobi time, inclusive)."""
+    THEMES = [
+        ('christmas', 'Christmas'), ('newyear', 'New Year'), ('valentine', 'Valentine'),
+        ('kenya', 'Kenya national'), ('easter', 'Easter'), ('eid', 'Eid / Ramadan'),
+        ('diwali', 'Diwali'), ('halloween', 'Halloween'), ('mothers', "Mother's Day"),
+        ('fathers', "Father's Day"), ('women', "Women's Day"), ('blackfriday', 'Black Friday'),
+        ('lunar', 'Lunar New Year'), ('mazingira', 'Mazingira / nature'), ('celebration', 'Celebration'),
+    ]
+
+    template = models.CharField(max_length=40, blank=True)  # holiday template key it was made from, if any
+    theme = models.CharField(max_length=20, choices=THEMES, default='celebration')
+    title = models.CharField(max_length=80)
+    message = models.CharField(max_length=200, blank=True)
+    link_url = models.CharField(max_length=200, blank=True)
+    link_label = models.CharField(max_length=40, blank=True)
+    image = models.ImageField(upload_to='banners/', blank=True, null=True)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-start_date', '-id']
+
+    def __str__(self):
+        return f'{self.title} ({self.start_date} to {self.end_date})'
+
+    @classmethod
+    def current(cls, today=None):
+        """The banner live today; when several overlap, the one that started last wins."""
+        today = today or timezone.localdate()
+        return cls.objects.filter(is_active=True, start_date__lte=today, end_date__gte=today).order_by('-start_date', '-id').first()

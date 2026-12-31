@@ -369,3 +369,18 @@ export interface Reservation {
   customer_display?: string
   created_at: string
 }
+
+export interface HolidayBanner {
+  id: number
+  template: string
+  theme: string
+  title: string
+  message: string
+  link_url: string
+  link_label: string
+  image: string | null
+  start_date: string
+  end_date: string
+  is_active: boolean
+  created_at: string
+}

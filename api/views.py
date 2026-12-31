@@ -40,7 +40,7 @@ class ChatbotRateThrottle(AnonRateThrottle):
 from app1.models import (
     Product, Handbag, Clothes,
     Rating, HandbagRating, ClothesRating,
-    Wishlist, Service, GalleryImage, GalleryLike, Offer,
+    Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
     InventoryTransaction, Sale, CashFlow, Expense, UserProfile,
     Invoice, InvoiceItem, Reservation, Order, OrderItem, SlotConfiguration,
     PasswordChangeCode, ClothesCategory, ServiceSale, ActivityLog, CustomerReview, AuditEntry, RecurringExpense, Employee, Customer, WEEKDAYS,
@@ -66,6 +66,7 @@ from api.analytics import (
 )
 
 from .serializers import (
+    HolidayBannerSerializer,
     RegisterSerializer, UserSerializer,
     ProductListSerializer, ProductDetailSerializer, ProductAdminSerializer,
     HandbagListSerializer, HandbagDetailSerializer, HandbagAdminSerializer,
@@ -941,6 +942,45 @@ def admin_offer_delete(request, pk):
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     obj.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def holiday_banner_current(request):
+    """{"banner": the holiday banner running today (Nairobi date), or null}."""
+    banner = HolidayBanner.current()
+    return Response({'banner': HolidayBannerSerializer(banner, context={'request': request}).data if banner else None})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAdminUser])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def admin_holiday_banner_list(request):
+    if request.method == 'GET':
+        qs = HolidayBanner.objects.all()
+        return Response(HolidayBannerSerializer(qs, many=True, context={'request': request}).data)
+    serializer = HolidayBannerSerializer(data=request.data, context={'request': request})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAdminUser])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def admin_holiday_banner_detail(request, pk):
+    banner = get_object_or_404(HolidayBanner, pk=pk)
+    if request.method == 'DELETE':
+        if banner.image:
+            banner.image.delete(save=False)
+        banner.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    serializer = HolidayBannerSerializer(banner, data=request.data, partial=True, context={'request': request})
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    serializer.save()
+    return Response(serializer.data)
 
 
 # ---------------------------------------------------------------------------

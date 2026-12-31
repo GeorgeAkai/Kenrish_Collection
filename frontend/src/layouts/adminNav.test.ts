@@ -18,7 +18,7 @@ describe('admin sidebar', () => {
       'Expense Management',
       'Employees Management',
       'Invoices',
-      'Offers',
+      'Offers & Banners',
     ])
   })
 

@@ -59,7 +59,7 @@ export const NAV: NavEntry[] = [
   { kind: 'leaf', to: '/admin/expenses', label: 'Expense Management', icon: Wallet },
   { kind: 'leaf', to: '/admin/employees', label: 'Employees Management', icon: UserRoundCog },
   { kind: 'leaf', to: '/admin/invoices', label: 'Invoices', icon: FileText },
-  { kind: 'leaf', to: '/admin/offers', label: 'Offers', icon: Tag },
+  { kind: 'leaf', to: '/admin/offers', label: 'Offers & Banners', icon: Tag },
 ]
 
 const PAGE_TITLES: Record<string, string> = {
@@ -81,7 +81,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/reservations': 'Reservations',
   '/admin/slot-config': 'Service Time Settings',
   '/admin/gallery': 'Gallery',
-  '/admin/offers': 'Offers',
+  '/admin/offers': 'Offers & Banners',
   '/admin/reviews': 'Customer Reviews',
   '/admin/users': 'Users',
   '/admin/users/activity': 'Activity Logs',

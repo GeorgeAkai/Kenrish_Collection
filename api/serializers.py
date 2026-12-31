@@ -8,7 +8,7 @@ from rest_framework import serializers
 from app1.models import (
     Product, Handbag, Clothes,
     Rating, HandbagRating, ClothesRating,
-    Wishlist, Service, GalleryImage, GalleryLike, Offer,
+    Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
     InventoryTransaction, Sale, CashFlow, Expense, UserProfile,
     Invoice, InvoiceItem, Reservation, Order, OrderItem, SlotConfiguration,
     ClothesCategory, ServiceSale, ActivityLog, CustomerReview, SaleEdit, AuditEntry, RecurringExpense, Employee, WEEKDAYS, default_schedule, EXPENSE_CATEGORIES,
@@ -320,6 +320,51 @@ class OfferAdminSerializer(serializers.ModelSerializer):
         model = Offer
         fields = '__all__'
 
+
+class HolidayBannerSerializer(serializers.ModelSerializer):
+    """Read and write. `image` accepts an upload; send `remove_image=true` to clear it."""
+    image = serializers.ImageField(required=False, allow_null=True)
+    remove_image = serializers.BooleanField(write_only=True, required=False, default=False)
+
+    class Meta:
+        model = HolidayBanner
+        fields = [
+            'id', 'template', 'theme', 'title', 'message', 'link_url', 'link_label', 'image',
+            'remove_image', 'start_date', 'end_date', 'is_active', 'created_at',
+        ]
+        read_only_fields = ['created_at']
+
+    def validate_link_url(self, value):
+        value = value.strip()
+        # A page on this site ("/offers") or a secure external link; nothing that could run script.
+        if value and not (value.startswith('/') and not value.startswith('//') or value.startswith('https://')):
+            raise serializers.ValidationError('Use a page on this site (like /offers) or a link starting with https://')
+        return value
+
+    def validate(self, attrs):
+        start = attrs.get('start_date', getattr(self.instance, 'start_date', None))
+        end = attrs.get('end_date', getattr(self.instance, 'end_date', None))
+        if start and end and end < start:
+            raise serializers.ValidationError({'end_date': 'The end date must be on or after the start date.'})
+        return attrs
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        if instance.image and request:
+            data['image'] = request.build_absolute_uri(instance.image.url)
+        return data
+
+    def create(self, validated_data):
+        validated_data.pop('remove_image', None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        remove = validated_data.pop('remove_image', False)
+        if remove and 'image' not in validated_data and instance.image:
+            instance.image.delete(save=False)
+            instance.image = None
+        return super().update(instance, validated_data)
 
 # ---------------------------------------------------------------------------
 # Wishlist

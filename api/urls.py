@@ -35,6 +35,7 @@ urlpatterns = [
 
     # --- 5. Offers ---
     path('offers/', views.offer_list, name='api-offer-list'),
+    path('holiday-banner/', views.holiday_banner_current, name='api-holiday-banner'),
 
     # --- 6. Ratings ---
     path('products/<int:pk>/rate/', views.rate_product, name='api-rate-product'),
@@ -65,6 +66,8 @@ urlpatterns = [
     path('admin/gallery/<int:pk>/', views.admin_gallery_detail, name='api-admin-gallery-detail'),
     path('admin/offers/', views.admin_offer_list, name='api-admin-offer-list'),
     path('admin/offers/<int:pk>/', views.admin_offer_delete, name='api-admin-offer-delete'),
+    path('admin/holiday-banners/', views.admin_holiday_banner_list, name='api-admin-holiday-banner-list'),
+    path('admin/holiday-banners/<int:pk>/', views.admin_holiday_banner_detail, name='api-admin-holiday-banner-detail'),
 
     # --- 10. Admin Inventory ---
     path('admin/inventory/', views.admin_inventory_list, name='api-admin-inventory'),
