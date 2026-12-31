@@ -29,11 +29,12 @@ export default function DateTimeInput({ value, onChange, min, max, timeLabel, cl
     onChange({ target: { value: next } })
   }
   return (
-    <span className={cn('flex gap-2', wrapperClassName)}>
-      <DateInput {...rest} className={className} wrapperClassName="flex-1 min-w-0" required={required} disabled={disabled}
+    // flex-wrap: in a narrow column (half a phone screen) the time drops under the date instead of crushing it.
+    <span className={cn('flex flex-wrap gap-2', wrapperClassName)}>
+      <DateInput {...rest} className={className} wrapperClassName="flex-[1_1_10.5rem] min-w-0" required={required} disabled={disabled}
         value={date} min={min?.slice(0, 10)} max={max?.slice(0, 10)} onChange={e => emit(e.target.value, time)} />
-      {/* Its own fixed-width box: shared field classes such as input-field are full width and would crowd out the date. */}
-      <span className="block w-36 shrink-0">
+      {/* Its own box with a set starting width: shared field classes such as input-field are full width and would crowd out the date. */}
+      <span className="block flex-[0_0_9rem]">
       <input type="time" aria-label={timeLabel ?? 'Time'} className={cn(className, 'w-full')} required={required} disabled={disabled}
         value={timeText} onChange={e => {
           setTimeText(e.target.value)
