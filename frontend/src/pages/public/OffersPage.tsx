@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PagedSlider from '@/components/PagedSlider'
 import { Navigate } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import api from '@/lib/axios'
@@ -59,9 +60,14 @@ export default function OffersPage() {
             <p className="text-muted-foreground">{t('offers.noOffers')}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {offers.map(offer => (
-              <div key={offer.id} className="product-card group overflow-hidden">
+          <PagedSlider
+            items={offers}
+            getKey={offer => offer.id}
+            pageSize={{ base: 2, sm: 4 }}
+            slideClassName="grid grid-cols-1 sm:grid-cols-2 gap-6"
+            label={t('offers.title')}
+            renderItem={offer => (
+              <div className="product-card group overflow-hidden">
                 {offer.image && (
                   <div className="relative aspect-video overflow-hidden">
                     <img loading="lazy" decoding="async"
@@ -99,8 +105,8 @@ export default function OffersPage() {
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          />
         )}
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PagedSlider from '@/components/PagedSlider'
 import { Heart, Play } from 'lucide-react'
 import api from '@/lib/axios'
 import { useAuth } from '@/contexts/AuthContext'
@@ -103,10 +104,15 @@ export default function GalleryPage() {
             {t(activeTabMeta?.noItemsKey ?? 'gallery.noAll')}
           </p>
         ) : (
-          <div className="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3">
-            {filtered.map(item => (
+          <PagedSlider
+            items={filtered}
+            getKey={item => item.id}
+            pageSize={{ base: 6, sm: 9, lg: 12 }}
+            slideClassName="columns-2 sm:columns-3 lg:columns-4 gap-3 space-y-3"
+            resetKey={activeTab}
+            label={t('gallery.title')}
+            renderItem={item => (
               <div
-                key={item.id}
                 className="break-inside-avoid group relative overflow-hidden rounded-2xl cursor-pointer card-soft"
                 onClick={() => setLightbox(item)}
               >
@@ -155,8 +161,8 @@ export default function GalleryPage() {
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          />
         )}
 
         {/* Lightbox */}

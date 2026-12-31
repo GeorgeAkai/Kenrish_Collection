@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
-import api from '@/lib/axios'
 import CatalogueCard from '@/components/CatalogueCard'
+import PagedSlider from '@/components/PagedSlider'
+import { fetchAll } from '@/lib/fetchAll'
 import { useWishlist } from '@/hooks/useWishlist'
 import { useToast } from '@/contexts/ToastContext'
-import type { Handbag, PaginatedResponse } from '@/lib/types'
+import type { Handbag } from '@/lib/types'
 import { useLanguage } from '@/contexts/LanguageContext'
 
 export default function HandbagsPage() {
   const { t } = useLanguage()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
-  const page = parseInt(params.get('page') || '1')
   const search = params.get('search') || ''
   const [searchInput, setSearchInput] = useState(search)
-  const [data, setData] = useState<PaginatedResponse<Handbag> | null>(null)
+  const [items, setItems] = useState<Handbag[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const { isInWishlist, toggle } = useWishlist()
@@ -24,16 +24,16 @@ export default function HandbagsPage() {
     setLoading(true)
     setError(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    const query = new URLSearchParams({ page: String(page) })
-    if (search) query.set('search', search)
-    api.get(`/handbags/?${query}`)
-      .then(r => setData(r.data))
+    const query: Record<string, string> = {}
+    if (search) query.search = search
+    fetchAll<Handbag>('/handbags/', query)
+      .then(setItems)
       .catch(() => {
         setError(true)
         toast.error(t('common.loadErrorToast'))
       })
       .finally(() => setLoading(false))
-  }, [page, search])
+  }, [search])
 
   function submitSearch(e: React.FormEvent) {
     e.preventDefault()
@@ -60,7 +60,7 @@ export default function HandbagsPage() {
           <p className="text-muted-foreground text-sm leading-relaxed">
             {t('handbags.subtitle')}
           </p>
-          {data && <p className="text-xs text-muted-foreground mt-3">{data.count} {t('handbags.available')}</p>}
+          {items && <p className="text-xs text-muted-foreground mt-3">{items.length} {t('handbags.available')}</p>}
 
           <form onSubmit={submitSearch} className="relative max-w-sm mx-auto mt-6">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -95,43 +95,29 @@ export default function HandbagsPage() {
           </div>
         ) : (
           <>
-            <div className="product-grid">
-              {data?.results.map(h => (
+            <PagedSlider
+              items={items ?? []}
+              getKey={h => h.id}
+              pageSize={{ base: 4, sm: 6, lg: 8 }}
+              slideClassName="product-grid"
+              resetKey={search}
+              label={t('handbags.title')}
+              renderItem={h => (
                 <CatalogueCard
-                  key={h.id}
                   item={h}
                   href={`/handbags/${h.id}`}
                   inWishlist={isInWishlist('handbags', h.id)}
                   onWishlist={() => toggle('handbags', h.id)}
                 />
-              ))}
-            </div>
+              )}
+            />
             {error && (
               <p className="text-center text-muted-foreground py-20">{t('common.loadError')}</p>
             )}
-            {!error && data?.count === 0 && (
+            {!error && items?.length === 0 && (
               <p className="text-center text-muted-foreground py-20">
                 {search ? t('common.noSearchResults') : t('handbags.noItems')}
               </p>
-            )}
-            {data && (data.next || data.previous) && (
-              <div className="flex justify-center items-center gap-3 mt-10">
-                <button
-                  disabled={!data.previous}
-                  onClick={() => setParams(search ? { page: String(page - 1), search } : { page: String(page - 1) })}
-                  className="btn-modern btn-modern--secondary"
-                >
-                  {t('common.previous')}
-                </button>
-                <span className="text-sm text-muted-foreground">{t('common.page')} {page}</span>
-                <button
-                  disabled={!data.next}
-                  onClick={() => setParams(search ? { page: String(page + 1), search } : { page: String(page + 1) })}
-                  className="btn-modern btn-modern--primary"
-                >
-                  {t('common.next')}
-                </button>
-              </div>
             )}
           </>
         )}

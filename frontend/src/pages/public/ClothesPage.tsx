@@ -3,21 +3,22 @@ import { useSearchParams } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import api from '@/lib/axios'
 import CatalogueCard from '@/components/CatalogueCard'
+import PagedSlider from '@/components/PagedSlider'
+import { fetchAll } from '@/lib/fetchAll'
 import { useWishlist } from '@/hooks/useWishlist'
 import { useToast } from '@/contexts/ToastContext'
-import type { Clothes, ClothesCategory, PaginatedResponse } from '@/lib/types'
+import type { Clothes, ClothesCategory } from '@/lib/types'
 import { useLanguage } from '@/contexts/LanguageContext'
 
 export default function ClothesPage() {
   const { t } = useLanguage()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
-  const page = parseInt(params.get('page') || '1')
   const search = params.get('search') || ''
   const category = params.get('category') || ''
   const [categories, setCategories] = useState<ClothesCategory[]>([])
   const [searchInput, setSearchInput] = useState(search)
-  const [data, setData] = useState<PaginatedResponse<Clothes> | null>(null)
+  const [items, setItems] = useState<Clothes[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const { isInWishlist, toggle } = useWishlist()
@@ -26,30 +27,29 @@ export default function ClothesPage() {
     setLoading(true)
     setError(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    const query = new URLSearchParams({ page: String(page) })
-    if (search) query.set('search', search)
-    if (category) query.set('category', category)
-    api.get(`/clothes/?${query}`)
-      .then(r => setData(r.data))
+    const query: Record<string, string> = {}
+    if (search) query.search = search
+    if (category) query.category = category
+    fetchAll<Clothes>('/clothes/', query)
+      .then(setItems)
       .catch(() => {
         setError(true)
         toast.error(t('common.loadErrorToast'))
       })
       .finally(() => setLoading(false))
-  }, [page, search, category])
+  }, [search, category])
 
   useEffect(() => {
     api.get<ClothesCategory[]>('/clothes/categories/').then(r => setCategories(r.data)).catch(() => {})
   }, [])
 
-  /** Keep the active search/category when paging or filtering. */
-  function go(next: { page?: number; search?: string; category?: string }) {
+  /** Keep the active search/category when filtering. */
+  function go(next: { search?: string; category?: string }) {
     const q: Record<string, string> = {}
     const sr = next.search ?? search
     const cat = next.category ?? category
     if (sr) q.search = sr
     if (cat) q.category = cat
-    if (next.page && next.page > 1) q.page = String(next.page)
     setParams(q)
   }
 
@@ -78,7 +78,7 @@ export default function ClothesPage() {
           <p className="text-muted-foreground text-sm leading-relaxed">
             {t('clothes.subtitle')}
           </p>
-          {data && <p className="text-xs text-muted-foreground mt-3">{data.count} {t('clothes.available')}</p>}
+          {items && <p className="text-xs text-muted-foreground mt-3">{items.length} {t('clothes.available')}</p>}
 
           <form onSubmit={submitSearch} className="relative max-w-sm mx-auto mt-6">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -132,43 +132,29 @@ export default function ClothesPage() {
           </div>
         ) : (
           <>
-            <div className="product-grid">
-              {data?.results.map(c => (
+            <PagedSlider
+              items={items ?? []}
+              getKey={c => c.id}
+              pageSize={{ base: 4, sm: 6, lg: 8 }}
+              slideClassName="product-grid"
+              resetKey={`${search}|${category}`}
+              label={t('clothes.title')}
+              renderItem={c => (
                 <CatalogueCard
-                  key={c.id}
                   item={c}
                   href={`/clothes/${c.id}`}
                   inWishlist={isInWishlist('clothes', c.id)}
                   onWishlist={() => toggle('clothes', c.id)}
                 />
-              ))}
-            </div>
+              )}
+            />
             {error && (
               <p className="text-center text-muted-foreground py-20">{t('common.loadError')}</p>
             )}
-            {!error && data?.count === 0 && (
+            {!error && items?.length === 0 && (
               <p className="text-center text-muted-foreground py-20">
                 {search ? t('common.noSearchResults') : t('clothes.noItems')}
               </p>
-            )}
-            {data && (data.next || data.previous) && (
-              <div className="flex justify-center items-center gap-3 mt-10">
-                <button
-                  disabled={!data.previous}
-                  onClick={() => go({ page: page - 1 })}
-                  className="btn-modern btn-modern--secondary"
-                >
-                  {t('common.previous')}
-                </button>
-                <span className="text-sm text-muted-foreground">{t('common.page')} {page}</span>
-                <button
-                  disabled={!data.next}
-                  onClick={() => go({ page: page + 1 })}
-                  className="btn-modern btn-modern--primary"
-                >
-                  {t('common.next')}
-                </button>
-              </div>
             )}
           </>
         )}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PagedSlider from '@/components/PagedSlider'
 import api from '@/lib/axios'
 import CatalogueCard from '@/components/CatalogueCard'
 import { useWishlist } from '@/hooks/useWishlist'
@@ -99,18 +100,23 @@ export default function FashionPage() {
       ) : filtered.length === 0 ? (
         <p className="text-center text-muted-foreground py-20">{t('fashion.empty')}</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-5">
-          {filtered.map(item => (
+        <PagedSlider
+          items={filtered}
+          getKey={item => `${item.type}-${item.id}`}
+          pageSize={{ base: 4, sm: 6, lg: 8 }}
+          slideClassName="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-5"
+          resetKey={chip}
+          label={t('store.fashion')}
+          renderItem={item => (
             <CatalogueCard
-              key={`${item.type}-${item.id}`}
               item={item}
               href={item.href}
               category={item.categoryName ?? undefined}
               onWishlist={id => toggle(item.type, id)}
               inWishlist={isInWishlist(item.type, item.id)}
             />
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   )

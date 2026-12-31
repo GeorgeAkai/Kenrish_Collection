@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PagedSlider from '@/components/PagedSlider'
 import { Scissors } from 'lucide-react'
 import api from '@/lib/axios'
 import { formatKES } from '@/lib/utils'
@@ -40,9 +41,14 @@ export default function BeautyServicesPage() {
       ) : services.length === 0 ? (
         <p className="text-center text-muted-foreground py-20">{t('bservices.none')}</p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {services.map(s => (
-            <div key={s.id} className="rounded-xl border border-border bg-card overflow-hidden card-hover shadow-card">
+        <PagedSlider
+          items={services}
+          getKey={s => s.id}
+          pageSize={{ base: 3, sm: 4, lg: 8 }}
+          slideClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+          label={t('store.beauty')}
+          renderItem={s => (
+            <div className="rounded-xl border border-border bg-card overflow-hidden card-hover shadow-card">
               <div className="aspect-[4/5] bg-muted overflow-hidden">
                 {s.image ? (
                   <img loading="lazy" decoding="async" src={s.image} alt={s.name} className="w-full h-full object-cover" />
@@ -75,8 +81,8 @@ export default function BeautyServicesPage() {
                 </div>
               </div>
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
 
       {booking.open && (

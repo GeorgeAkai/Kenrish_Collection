@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import PagedSlider from '@/components/PagedSlider'
 import { Link } from 'react-router-dom'
 import api from '@/lib/axios'
 import { formatKES } from '@/lib/utils'
@@ -46,10 +47,14 @@ export default function ServicesPage() {
         {services.length === 0 ? (
           <p className="text-center text-muted-foreground py-20">{t('services.noServices')}</p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {services.map(s => (
+          <PagedSlider
+            items={services}
+            getKey={s => s.id}
+            pageSize={{ base: 3, sm: 4, lg: 6 }}
+            slideClassName="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+            label={t('services.title')}
+            renderItem={s => (
               <div
-                key={s.id}
                 className="group rounded-2xl overflow-hidden border border-border bg-card transition-all duration-300 hover:shadow-2xl hover:shadow-primary/10 hover:-translate-y-1"
               >
                 {s.image ? (
@@ -112,8 +117,8 @@ export default function ServicesPage() {
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          />
         )}
       </section>
 

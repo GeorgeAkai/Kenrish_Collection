@@ -154,3 +154,10 @@
 .dark .product-card:hover {
   box-shadow: 0 16px 40px rgba(212, 142, 192, 0.12);
 }
+
+/* ── Paged slider (components/PagedSlider.tsx) ─────────────────── */
+.paged-slider-track {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.paged-slider-track::-webkit-scrollbar { display: none; }

@@ -88,3 +88,24 @@ it('shows the server reason when an order is refused', async () => {
   await userEvent.click(screen.getByRole('button', { name: /confirm order/i }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Handbag 7 not found.')
 })
+
+it('after ordering, offers to send the saved order to the shop on WhatsApp', async () => {
+  vi.mocked(api.post).mockResolvedValue({ data: {
+    id: 42, customer_username: 'amina', status: 'PENDING', status_display: 'Pending',
+    total_amount: '5000.00', notes: 'Pick up Saturday', admin_notes: '', created_at: '2026-12-31T10:00:00Z',
+    items: [{ id: 1, item_type: 'handbag', item_name: 'Leather Tote', quantity: 2, unit_price: '2500.00', subtotal: '5000.00' }],
+  } })
+  renderBuy()
+  fireEvent.click(screen.getByRole('button', { name: /order now/i }))
+  fireEvent.click(screen.getByRole('button', { name: /confirm order/i }))
+
+  const link = await screen.findByRole('link', { name: /send order on whatsapp/i })
+  const url = new URL(link.getAttribute('href')!)
+  expect(url.origin + url.pathname).toBe('https://wa.me/254708440390')
+  const text = url.searchParams.get('text')!
+  expect(text).toContain('order #42')
+  expect(text).toContain('• Leather Tote × 2: KES 5,000')
+  expect(text).toContain('Total: KES 5,000')
+  expect(text).toContain('Note: Pick up Saturday')
+  expect(text).toContain('Account: amina')
+})

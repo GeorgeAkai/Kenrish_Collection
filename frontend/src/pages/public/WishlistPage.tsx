@@ -6,7 +6,8 @@ import { formatKES } from '@/lib/utils'
 import { useToast } from '@/contexts/ToastContext'
 import { useLanguage } from '@/contexts/LanguageContext'
 import { orderErrorMessage } from '@/lib/orderErrors'
-import type { Wishlist } from '@/lib/types'
+import type { Order, Wishlist } from '@/lib/types'
+import SendOrderOnWhatsApp from '@/components/SendOrderOnWhatsApp'
 
 type ItemType = 'products' | 'handbags' | 'clothes'
 type ApiType = 'product' | 'handbag' | 'clothes'
@@ -66,7 +67,7 @@ function ShopWishlistSection({
   const [notes, setNotes] = useState('')
   const [placing, setPlacing] = useState(false)
   const [orderError, setOrderError] = useState('')
-  const [orderSuccess, setOrderSuccess] = useState(false)
+  const [placedOrder, setPlacedOrder] = useState<Order | null>(null)
 
   const lineItems: LineItem[] = SHOP_TYPES[shop].flatMap(type =>
     (wishlist[type] ?? []).map(item => ({ type, id: item.id, name: item.name, price: item.price, stock: item.stock_quantity, image: item.image }))
@@ -112,8 +113,8 @@ function ShopWishlistSection({
         item_id: li.id,
         quantity: qty(li),
       }))
-      await api.post('/orders/', { items, notes })
-      setOrderSuccess(true)
+      const { data } = await api.post<Order>('/orders/', { items, notes })
+      setPlacedOrder(data)
       setShowOrder(false)
       setNotes('')
     } catch (err: unknown) {
@@ -138,16 +139,22 @@ function ShopWishlistSection({
 
   return (
     <div>
-      {orderSuccess && (
-        <div role="status" className="flex items-center gap-3 p-4 mb-4 bg-success-tint border border-success/20 rounded-xl text-success text-sm">
-          <CheckCircle size={16} className="shrink-0" />
-          <div className="flex-1">
-            <p className="font-medium">{t('wish.orderPlaced', { shop: meta.label })}</p>
-            <p className="text-xs mt-0.5">{t('wish.orderPlacedBody')}</p>
+      {placedOrder && (
+        <div role="status" className="p-4 mb-4 bg-success-tint border border-success/20 rounded-xl text-success text-sm">
+          <div className="flex items-center gap-3">
+            <CheckCircle size={16} className="shrink-0" />
+            <div className="flex-1">
+              <p className="font-medium">{t('wish.orderPlaced', { shop: meta.label })}</p>
+              <p className="text-xs mt-0.5">{t('wish.orderPlacedBody')}</p>
+            </div>
+            <button onClick={() => navigate('/orders')} className="shrink-0 text-xs font-medium underline underline-offset-2">
+              {t('order.viewOrders')}
+            </button>
           </div>
-          <button onClick={() => navigate('/orders')} className="shrink-0 text-xs font-medium underline underline-offset-2">
-            {t('order.viewOrders')}
-          </button>
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+            <SendOrderOnWhatsApp order={placedOrder} className="sm:px-6 h-11" />
+            <p className="text-xs text-foreground/70">{t('order.sendWhatsappHint')}</p>
+          </div>
         </div>
       )}
 
