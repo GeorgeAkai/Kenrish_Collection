@@ -11,7 +11,7 @@ vi.mock('@/lib/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), patch: v
 
 const emp = (over: Partial<Employee>): Employee => ({
   id: 1, name: 'Wanjiru Kamau', phone: '+254712345678', email: '', start_date: '2026-03-01', end_date: null,
-  monthly_salary: '18000.00', shop: 'beauty', schedule: defaultSchedule(), off_days: ['sun'], is_active: true,
+  monthly_salary: '18000.00', pay_type: 'salary', shop: 'beauty', schedule: defaultSchedule(), off_days: ['sun'], is_active: true,
   works_today: true, created_at: '2026-03-01T08:00:00Z', ...over,
 })
 

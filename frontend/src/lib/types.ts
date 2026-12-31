@@ -67,6 +67,8 @@ export interface Service {
   price_from: string | null
   price_to: string | null
   image: string | null
+  /** Percent a commission worker earns for this service; admin endpoints only. */
+  commission_rate?: string | null
 }
 
 export interface GalleryImage {
@@ -95,6 +97,28 @@ export interface Wishlist {
   clothes: Clothes[]
 }
 
+export type PaymentMethod = 'cash' | 'mpesa' | 'card' | 'other'
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: 'Cash', mpesa: 'M-Pesa', card: 'Card', other: 'Other',
+}
+
+export interface SalePayment {
+  id: number
+  amount: string
+  method: PaymentMethod
+  paid_at: string
+  note: string
+  created_by_username: string
+}
+
+export interface SaleBalances {
+  results: Sale[]
+  total_owed: string
+  owing_count: number
+  uncollected_count: number
+}
+
 export interface Sale {
   id: number
   item_name: string
@@ -104,6 +128,15 @@ export interface Sale {
   total_amount: string
   customer_name: string
   customer_phone: string
+  payment_method: PaymentMethod
+  /** what has been paid so far; balance = total_amount - amount_paid */
+  amount_paid: string
+  balance: string
+  /** false while the item is set aside for the customer (layaway) */
+  collected: boolean
+  collected_at: string | null
+  cancelled_at: string | null
+  payments: SalePayment[]
   created_at: string
   created_by_username: string
   edited: boolean
@@ -159,6 +192,8 @@ export interface Employee {
   /** last working day; null = still employed */
   end_date: string | null
   monthly_salary: string
+  /** commission workers are not salaried: they earn a share of each service they do */
+  pay_type: 'salary' | 'commission'
   shop: 'beauty' | 'fashion' | 'both'
   schedule: import('./schedule').Schedule
   off_days: import('./schedule').Day[]
@@ -245,6 +280,9 @@ export interface InventorySummary {
   today_sales_total: string
   today_sales_count: number
   month_sales_count: number
+  total_owed: string
+  owing_count: number
+  uncollected_count: number
 }
 
 export interface ExpenseList {
@@ -268,8 +306,10 @@ export interface AdminUser {
 
 export interface InvoiceItem {
   id: number
-  item_type: 'product' | 'handbag' | 'clothes'
+  item_type: 'product' | 'handbag' | 'clothes' | 'service'
   item_name: string
+  /** 'Beauty product', 'Handbag', 'Clothes · Women', 'Salon service' */
+  category: string
   quantity: number
   unit_price: string
   subtotal: string

@@ -5,7 +5,7 @@ describe('categoriesForShop', () => {
   const shared = ['Rent', 'Electricity', 'Water', 'Equipment', 'Salaries', 'Other']
 
   it('offers beauty products and the shared categories for the Beauty shop', () => {
-    expect(categoriesForShop('beauty')).toEqual(['Beauty Products', ...shared])
+    expect(categoriesForShop('beauty')).toEqual(['Beauty Products', 'Commission', ...shared])
   })
 
   it('offers clothes, handbags and the shared categories for the Fashion shop', () => {
@@ -14,7 +14,7 @@ describe('categoriesForShop', () => {
 
   it('offers every category when no shop is chosen (shared or all-shops view)', () => {
     expect(categoriesForShop(undefined)).toEqual(ALL_EXPENSE_CATEGORIES)
-    expect(ALL_EXPENSE_CATEGORIES).toHaveLength(9)
+    expect(ALL_EXPENSE_CATEGORIES).toHaveLength(10)
   })
 
   it('keeps a legacy category selectable when editing an old expense', () => {

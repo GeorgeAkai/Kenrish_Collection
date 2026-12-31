@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from django.contrib.auth.models import User
 from django.core.validators import validate_email as django_validate_email
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -9,7 +10,7 @@ from app1.models import (
     Product, Handbag, Clothes,
     Rating, HandbagRating, ClothesRating,
     Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
-    InventoryTransaction, Sale, CashFlow, Expense, UserProfile,
+    InventoryTransaction, Sale, SalePayment, CashFlow, Expense, UserProfile,
     Invoice, InvoiceItem, Reservation, Order, OrderItem, SlotConfiguration,
     ClothesCategory, ServiceSale, ActivityLog, CustomerReview, SaleEdit, AuditEntry, RecurringExpense, Employee, WEEKDAYS, default_schedule, EXPENSE_CATEGORIES,
 )
@@ -240,13 +241,20 @@ class ServiceSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Service
-        fields = '__all__'
+        exclude = ['commission_rate']  # staff pay is admin-only
 
     def get_image(self, obj):
         request = self.context.get('request')
         if obj.image and request:
             return request.build_absolute_uri(obj.image.url)
         return None
+
+
+class ServiceAdminListSerializer(ServiceSerializer):
+    """The public shape plus the commission rate, for the admin pages."""
+    class Meta:
+        model = Service
+        fields = '__all__'
 
 
 class ServiceAdminSerializer(serializers.ModelSerializer):
@@ -366,6 +374,7 @@ class HolidayBannerSerializer(serializers.ModelSerializer):
             instance.image = None
         return super().update(instance, validated_data)
 
+
 # ---------------------------------------------------------------------------
 # Wishlist
 # ---------------------------------------------------------------------------
@@ -384,18 +393,29 @@ class WishlistSerializer(serializers.ModelSerializer):
 # Sale
 # ---------------------------------------------------------------------------
 
+class SalePaymentSerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(source='created_by.username', read_only=True)
+
+    class Meta:
+        model = SalePayment
+        fields = ['id', 'amount', 'method', 'paid_at', 'note', 'created_by_username']
+
+
 class SaleSerializer(serializers.ModelSerializer):
     item_name = serializers.SerializerMethodField()
     item_type = serializers.SerializerMethodField()
     created_by_username = serializers.CharField(source='created_by.username', read_only=True)
     edit_count = serializers.SerializerMethodField()
     edited = serializers.SerializerMethodField()
+    balance = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    payments = SalePaymentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Sale
         fields = [
             'id', 'item_name', 'item_type', 'quantity', 'unit_price',
-            'total_amount', 'customer_name', 'customer_phone',
+            'total_amount', 'customer_name', 'customer_phone', 'payment_method',
+            'amount_paid', 'balance', 'collected', 'collected_at', 'cancelled_at', 'payments',
             'created_at', 'created_by_username', 'edited', 'edit_count',
         ]
 
@@ -528,7 +548,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ['id', 'name', 'phone', 'email', 'start_date', 'end_date', 'monthly_salary', 'shop',
+        fields = ['id', 'name', 'phone', 'email', 'start_date', 'end_date', 'monthly_salary', 'pay_type', 'shop',
                   'schedule', 'off_days', 'is_active', 'works_today', 'created_at']
         read_only_fields = ['created_at']
 
@@ -549,8 +569,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return normalized
 
     def validate_monthly_salary(self, value):
-        if value <= 0:
-            raise serializers.ValidationError('Salary must be greater than zero.')
+        if value < 0:
+            raise serializers.ValidationError('Salary cannot be negative.')
         return value
 
     def validate_schedule(self, value):
@@ -579,6 +599,11 @@ class EmployeeSerializer(serializers.ModelSerializer):
         end = attrs.get('end_date', getattr(self.instance, 'end_date', None))
         if start and end and end < start:
             raise serializers.ValidationError({'end_date': 'The last day cannot be before the start date.'})
+        pay_type = attrs.get('pay_type', getattr(self.instance, 'pay_type', 'salary'))
+        if pay_type == 'commission':
+            attrs['monthly_salary'] = Decimal('0')  # paid per service instead
+        elif attrs.get('monthly_salary', getattr(self.instance, 'monthly_salary', 0)) <= 0:
+            raise serializers.ValidationError({'monthly_salary': 'Salary must be greater than zero.'})
         return attrs
 
 
@@ -589,15 +614,24 @@ class EmployeeSerializer(serializers.ModelSerializer):
 class ServiceSaleSerializer(serializers.ModelSerializer):
     created_by_username = serializers.CharField(source='created_by.username', read_only=True)
     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
+    worker_name = serializers.CharField(source='worker.name', read_only=True, default='')
 
     class Meta:
         model = ServiceSale
         fields = [
             'id', 'service', 'service_name', 'amount', 'payment_method', 'payment_method_display',
             'customer_name', 'customer_phone', 'notes', 'served_at', 'created_at', 'created_by_username',
+            'worker', 'worker_name', 'commission_rate', 'commission_amount',
         ]
-        read_only_fields = ['created_at']
+        read_only_fields = ['created_at', 'commission_rate', 'commission_amount']
         extra_kwargs = {'service_name': {'required': False}}
+
+    def update(self, instance, validated_data):
+        # A different service or worker means a different rate: take it again from the service.
+        for field in ('service', 'worker'):
+            if field in validated_data and validated_data[field] != getattr(instance, field):
+                instance.commission_rate = None
+        return super().update(instance, validated_data)
 
     def validate(self, attrs):
         service = attrs.get('service', getattr(self.instance, 'service', None))
@@ -652,17 +686,24 @@ class AdminUserSerializer(serializers.ModelSerializer):
 class InvoiceItemSerializer(serializers.ModelSerializer):
     item_name = serializers.SerializerMethodField()
 
+    category = serializers.SerializerMethodField()
+
     class Meta:
         model = InvoiceItem
-        fields = ['id', 'item_type', 'item_name', 'quantity', 'unit_price', 'subtotal']
+        fields = ['id', 'item_type', 'item_name', 'category', 'quantity', 'unit_price', 'subtotal']
 
     def get_item_name(self, obj):
-        item = obj.product or obj.handbag or obj.clothes
+        if obj.item_name:
+            return obj.item_name
+        item = obj.linked_item()
         return item.name if item else None
+
+    def get_category(self, obj):
+        return obj.category or obj.category_label()
 
 
 class InvoiceItemCreateSerializer(serializers.Serializer):
-    item_type = serializers.ChoiceField(choices=['product', 'handbag', 'clothes'])
+    item_type = serializers.ChoiceField(choices=['product', 'handbag', 'clothes', 'service'])
     item_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
     unit_price = serializers.DecimalField(max_digits=10, decimal_places=2)

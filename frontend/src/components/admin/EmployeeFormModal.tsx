@@ -21,6 +21,7 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
     start_date: employee?.start_date ?? '',
     end_date: employee?.end_date ?? '',
     monthly_salary: employee?.monthly_salary ?? '',
+    pay_type: employee?.pay_type ?? 'salary',
     shop: employee?.shop ?? 'both',
   })
   const [schedule, setSchedule] = useState<Schedule>(employee?.schedule ?? defaultSchedule())
@@ -48,6 +49,7 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
     if (form.start_date !== employee.start_date) changes.start_date = form.start_date
     if (form.end_date !== (employee.end_date ?? '')) changes.end_date = form.end_date || null
     if (form.monthly_salary !== '' && Number(form.monthly_salary) !== Number(employee.monthly_salary)) changes.monthly_salary = form.monthly_salary
+    if (form.pay_type !== employee.pay_type) changes.pay_type = form.pay_type
     if (form.shop !== employee.shop) changes.shop = form.shop
     if (JSON.stringify(schedule) !== JSON.stringify(employee.schedule)) changes.schedule = schedule
   }
@@ -59,7 +61,10 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
     try {
       const { data } = employee
         ? await api.patch(`/admin/employees/${employee.id}/`, changes)
-        : await api.post('/admin/employees/', { ...form, end_date: form.end_date || null, schedule })
+        : await api.post('/admin/employees/', {
+          ...form, end_date: form.end_date || null, schedule,
+          monthly_salary: form.pay_type === 'commission' ? '0' : form.monthly_salary,
+        })
       onSaved(data)
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not save the employee.'))
@@ -97,9 +102,24 @@ export default function EmployeeFormModal({ employee, onClose, onSaved }: {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="emp-salary" className="block text-sm font-medium mb-1">Monthly salary (KES)</label>
-            <input id="emp-salary" type="number" required min="1" step="any" className={inputCls} value={form.monthly_salary} onChange={e => set('monthly_salary', e.target.value)} />
+            <label htmlFor="emp-pay" className="block text-sm font-medium mb-1">Paid by</label>
+            <select id="emp-pay" className={inputCls} value={form.pay_type} onChange={e => set('pay_type', e.target.value)}>
+              <option value="salary">Monthly salary</option>
+              <option value="commission">Commission per service</option>
+            </select>
           </div>
+          {form.pay_type === 'salary' ? (
+            <div>
+              <label htmlFor="emp-salary" className="block text-sm font-medium mb-1">Monthly salary (KES)</label>
+              <input id="emp-salary" type="number" required min="1" step="any" className={inputCls} value={form.monthly_salary} onChange={e => set('monthly_salary', e.target.value)} />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground self-end pb-2">
+              Earns each service's commission rate (set on the Services page) for the services they do. No salary is posted.
+            </p>
+          )}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="emp-shop" className="block text-sm font-medium mb-1">Works in</label>
             <select id="emp-shop" className={inputCls} value={form.shop} onChange={e => set('shop', e.target.value)}>

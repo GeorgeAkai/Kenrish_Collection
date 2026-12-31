@@ -112,7 +112,9 @@ export default function AdminEmployeesPage() {
                 {e.email && <span className="inline-flex items-center gap-1"><Mail size={11} /> {e.email}</span>}
               </p>
             </div>
-            <p className="text-sm font-semibold min-w-[9rem] text-right">{formatKES(e.monthly_salary)} / month</p>
+            <p className="text-sm font-semibold min-w-[9rem] text-right">
+              {e.pay_type === 'commission' ? 'Commission' : `${formatKES(e.monthly_salary)} / month`}
+            </p>
             <div className="flex items-center gap-1.5">
               <button onClick={() => setHistory(e)} aria-label={`History of ${e.name}`} className={iconBtn}><History size={13} /></button>
               <button onClick={() => setForm({ employee: e })} aria-label={`Edit ${e.name}`} className={iconBtn}><Pencil size={13} /></button>

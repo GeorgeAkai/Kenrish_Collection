@@ -17,7 +17,7 @@ export default function AdminServicesPage() {
   const del = useConfirm<number>()
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Service | null>(null)
-  const [form, setForm] = useState({ name: '', short_description: '', full_description: '', price_from: '', price_to: '' })
+  const [form, setForm] = useState({ name: '', short_description: '', full_description: '', price_from: '', price_to: '', commission_rate: '' })
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -29,7 +29,7 @@ export default function AdminServicesPage() {
 
   function openCreate() {
     setEditing(null)
-    setForm({ name: '', short_description: '', full_description: '', price_from: '', price_to: '' })
+    setForm({ name: '', short_description: '', full_description: '', price_from: '', price_to: '', commission_rate: '' })
     setImageFile(null)
     setError('')
     setShowForm(true)
@@ -43,6 +43,7 @@ export default function AdminServicesPage() {
       full_description: s.full_description,
       price_from: s.price_from ?? s.price ?? '',
       price_to: s.price_to ?? '',
+      commission_rate: s.commission_rate ?? '',
     })
     setImageFile(null)
     setError('')
@@ -66,6 +67,7 @@ export default function AdminServicesPage() {
       fd.append('full_description', form.full_description)
       if (form.price_from) fd.append('price_from', form.price_from)
       if (form.price_to) fd.append('price_to', form.price_to)
+      fd.append('commission_rate', form.commission_rate)  // blank clears it: no commission
       if (imageFile) fd.append('image', imageFile)
       if (editing) await api.patch(`/admin/services/${editing.id}/`, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
       else await api.post('/admin/services/', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
@@ -94,6 +96,9 @@ export default function AdminServicesPage() {
                 <h3 className="font-semibold">{s.name}</h3>
                 <p className="text-primary font-bold mt-1 text-sm">{formatPriceRange(s)}</p>
                 <p className="text-xs text-muted-foreground">Price range</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Commission: {s.commission_rate ? `${Number(s.commission_rate)}%` : 'none'}
+                </p>
                 <p className="text-sm text-muted-foreground mt-2 line-clamp-2">{s.short_description}</p>
                 <div className="flex gap-2 mt-3">
                   <button onClick={() => openEdit(s)} className="text-xs px-3 py-1.5 border rounded hover:bg-muted">Edit</button>
@@ -177,6 +182,13 @@ export default function AdminServicesPage() {
                   onFileChange={setImageFile}
                   currentUrl={editing?.image ?? null}
                 />
+              </div>
+              <div>
+                <label htmlFor="svc-commission" className="block text-sm font-medium mb-1">Commission (%) <span className="font-normal text-muted-foreground">(optional)</span></label>
+                <input id="svc-commission" type="number" step="any" min="0" max="100" placeholder="e.g. 40"
+                  className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                  value={form.commission_rate} onChange={e => setForm(f => ({ ...f, commission_rate: e.target.value }))} />
+                <p className="text-xs text-muted-foreground mt-1">The share of the price a commission worker earns for doing this service. Leave blank for none.</p>
               </div>
               {error && <p className="text-sm text-red-600">{error}</p>}
               <div className="flex gap-3">

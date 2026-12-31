@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import api from '@/lib/axios'
+import { toNairobiInput } from '@/lib/utils'
 import type { InventoryItem, InventorySummary, Sale } from '@/lib/types'
 import AdminInventoryPage from './AdminInventoryPage'
 
@@ -22,11 +23,18 @@ const items: InventoryItem[] = [
 const sale: Sale = {
   id: 9, item_name: 'Serum', item_type: 'product', quantity: 2, unit_price: '500.00', total_amount: '1000.00',
   customer_name: 'Mary', customer_phone: '0712111111', created_at: '2026-10-01T09:00:00Z', created_by_username: 'admin',
-  edited: false, edit_count: 0,
+  payment_method: 'mpesa', amount_paid: '1000.00', balance: '0.00', collected: true, collected_at: '2026-10-01T09:00:00Z',
+  cancelled_at: null, payments: [], edited: false, edit_count: 0,
+}
+const owing: Sale = {
+  ...sale, id: 12, item_name: 'Denim Jacket', item_type: 'clothes', quantity: 1, unit_price: '6000.00', total_amount: '6000.00',
+  customer_name: 'Wanjiku', customer_phone: '0722000111', amount_paid: '2000.00', balance: '4000.00', collected: false, collected_at: null,
+  payments: [{ id: 3, amount: '2000.00', method: 'cash', paid_at: '2026-12-01T09:00:00Z', note: '', created_by_username: 'admin' }],
 }
 const summary: InventorySummary = {
   item_count: 3, stock_value: '2150.00', low_stock_count: 2, out_of_stock_count: 1,
   today_sales_total: '1000.00', today_sales_count: 1, month_sales_count: 4,
+  total_owed: '4000.00', owing_count: 1, uncollected_count: 1,
 }
 
 beforeEach(() => {
@@ -34,6 +42,7 @@ beforeEach(() => {
     if (url === '/admin/inventory/summary/') return { data: summary }
     if (url === '/admin/inventory/') return { data: items }
     if (url === '/admin/inventory/sales/') return { data: { results: [sale] } }
+    if (url === '/admin/inventory/balances/') return { data: { results: [owing], total_owed: '4000.00', owing_count: 1, uncollected_count: 1 } }
     return { data: [] }
   })
 })
@@ -62,7 +71,9 @@ describe('AdminInventoryPage as a dashboard', () => {
     renderAt('/admin/beauty/inventory', 'beauty')
     await userEvent.click(await screen.findByRole('link', { name: /record sale/i }))
     expect(await screen.findByRole('heading', { name: /record sale/i })).toBeInTheDocument()
-    expect(screen.getByRole('combobox')).toBeInTheDocument()      // the item picker
+    expect(screen.getByPlaceholderText(/select or search an item/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/payment/i)).toHaveValue('cash')
+    expect(screen.getByLabelText(/date and time/i)).toHaveValue(toNairobiInput())
     await userEvent.click(screen.getByRole('link', { name: /inventory/i }))
     expect(await screen.findByRole('link', { name: /sales history/i })).toBeInTheDocument()
   })
@@ -113,6 +124,52 @@ describe('AdminInventoryPage as a dashboard', () => {
   it('the old shop-less address still works', async () => {
     renderAt('/admin/inventory')
     expect(await screen.findByRole('link', { name: /stock overview/i })).toHaveAttribute('href', '/admin/inventory/stock')
+  })
+
+  it('records a sale on installments: the deposit, and the item set aside for the customer', async () => {
+    vi.mocked(api.post).mockReset().mockResolvedValue({ data: owing })
+    renderAt('/admin/fashion/inventory/record-sale', 'fashion')
+    await userEvent.click(await screen.findByPlaceholderText(/select or search an item/i))
+    await userEvent.click(await screen.findByRole('option', { name: /denim jacket/i }))
+    await userEvent.clear(screen.getByLabelText(/unit price/i))
+    await userEvent.type(screen.getByLabelText(/unit price/i), '6000')
+    await userEvent.type(screen.getByLabelText(/customer name/i), 'Wanjiku')
+    await userEvent.click(screen.getByLabelText(/credit or installments/i))
+    await userEvent.type(screen.getByLabelText(/paid now \(kes\)/i), '2000')
+    expect(screen.getByText(/balance owed/i)).toHaveTextContent(/4,000/)
+    await userEvent.click(screen.getByLabelText(/customer has taken the item/i))
+    await userEvent.click(screen.getByRole('button', { name: /^record sale$/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/inventory/record-sale/', expect.objectContaining({
+      item_type: 'clothes', item_id: 4, unit_price: 6000, customer_name: 'Wanjiku', amount_paid: '2000', collected: false,
+    })))
+  })
+
+  it('an ordinary sale sends no credit fields', async () => {
+    vi.mocked(api.post).mockReset().mockResolvedValue({ data: sale })
+    renderAt('/admin/beauty/inventory/record-sale', 'beauty')
+    await userEvent.click(await screen.findByPlaceholderText(/select or search an item/i))
+    await userEvent.click(await screen.findByRole('option', { name: /serum/i }))
+    await userEvent.click(screen.getByRole('button', { name: /^record sale$/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalled())
+    expect(vi.mocked(api.post).mock.calls[0][1]).not.toHaveProperty('amount_paid')
+  })
+
+  it('the credit page lists who owes what, oldest first, and opens the payments', async () => {
+    renderAt('/admin/fashion/inventory/balances', 'fashion')
+    expect(await screen.findByRole('heading', { name: /credit & installments/i })).toBeInTheDocument()
+    expect(await screen.findByText(/^Wanjiku/)).toBeInTheDocument()
+    expect(screen.getAllByText(/4,000/).length).toBeGreaterThan(0)
+    expect(vi.mocked(api.get)).toHaveBeenCalledWith('/admin/inventory/balances/', { params: { shop: 'fashion' } })
+    await userEvent.click(screen.getByRole('button', { name: /payments for denim jacket/i }))
+    expect(await screen.findByRole('dialog', { name: /payments/i })).toBeInTheDocument()
+  })
+
+  it('the dashboard has a card for what is owed', async () => {
+    renderAt('/admin/fashion/inventory', 'fashion')
+    const card = await screen.findByRole('link', { name: /credit & installments/i })
+    expect(card).toHaveAttribute('href', '/admin/fashion/inventory/balances')
+    await waitFor(() => expect(card).toHaveTextContent(/1 customer owing · 1 to collect/))
+    expect(card).toHaveTextContent(/4,000/)
   })
 
   it('sales can still be corrected from the sales history page', async () => {

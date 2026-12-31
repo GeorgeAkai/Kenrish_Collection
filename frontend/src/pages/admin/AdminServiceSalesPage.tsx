@@ -3,7 +3,7 @@ import { Plus, Pencil, Trash2, X } from 'lucide-react'
 import api from '@/lib/axios'
 import { useAdminQuery, useInvalidateAdmin } from '@/lib/adminQuery'
 import { formatKES, NAIROBI_TZ, toNairobiInput, fromNairobiInput } from '@/lib/utils'
-import type { Service, PaginatedResponse } from '@/lib/types'
+import type { Employee, Service, PaginatedResponse } from '@/lib/types'
 import InlineConfirm from '@/components/InlineConfirm'
 import { useConfirm } from '@/hooks/useConfirm'
 import { useToast } from '@/contexts/ToastContext'
@@ -20,7 +20,13 @@ interface ServiceSale {
   notes: string
   served_at: string
   created_by_username: string
+  worker: number | null
+  worker_name: string
+  commission_rate: string | null
+  commission_amount: string
 }
+
+interface CommissionRow { worker: number; name: string; services: number; sales_total: string; commission_total: string }
 
 interface SalesPage extends PaginatedResponse<ServiceSale> { total_amount: number | string }
 
@@ -33,7 +39,7 @@ const PAYMENT_METHODS = [
 
 const emptyForm = () => ({
   service: '', service_name: '', amount: '', payment_method: 'cash',
-  customer_name: '', customer_phone: '', notes: '', served_at: toNairobiInput(),
+  customer_name: '', customer_phone: '', notes: '', served_at: toNairobiInput(), worker: '',
 })
 
 const suggestedPrice = (s: Service) => s.price ?? s.price_from ?? ''
@@ -60,7 +66,11 @@ export default function AdminServiceSalesPage() {
   const total = Number(list.data?.total_amount ?? 0)
   const loading = list.isPending
   const load = useInvalidateAdmin()
-  const services = useAdminQuery<Service[]>('/services/').data ?? []
+  // The admin list carries each service's commission rate.
+  const services = useAdminQuery<{ results?: Service[] } & Service[], Service[]>('/admin/services/', { select: r => r.results ?? r }).data ?? []
+  const employees = useAdminQuery<Employee[]>('/admin/employees/').data ?? []
+  const commissions = useAdminQuery<CommissionRow[]>('/admin/commissions/', { params }).data ?? []
+  const commissionTotal = commissions.reduce((t, r) => t + Number(r.commission_total), 0)
 
   function openCreate() {
     setEditing(null)
@@ -74,7 +84,7 @@ export default function AdminServiceSalesPage() {
     setForm({
       service: s.service ? String(s.service) : '', service_name: s.service_name, amount: s.amount,
       payment_method: s.payment_method, customer_name: s.customer_name, customer_phone: s.customer_phone,
-      notes: s.notes, served_at: toNairobiInput(s.served_at),
+      notes: s.notes, served_at: toNairobiInput(s.served_at), worker: s.worker ? String(s.worker) : '',
     })
     setError('')
     setShowForm(true)
@@ -104,6 +114,7 @@ export default function AdminServiceSalesPage() {
       customer_phone: form.customer_phone,
       notes: form.notes,
       served_at: fromNairobiInput(form.served_at),
+      worker: form.worker ? Number(form.worker) : null,
     }
     try {
       if (editing) await api.patch(`/admin/service-sales/${editing.id}/`, body)
@@ -137,6 +148,16 @@ export default function AdminServiceSalesPage() {
       setDeletingId(null)
     }
   }
+
+  // Beauty staff who are still working, plus whoever did the sale being edited (they may have left since).
+  const workers = employees.filter(e => (e.is_active && e.shop !== 'fashion') || String(e.id) === form.worker)
+  const chosenWorker = employees.find(e => String(e.id) === form.worker)
+  const chosenService = services.find(s => String(s.id) === form.service)
+  // A preview only: the server works out and keeps the real figure.
+  const previewRate = chosenWorker?.pay_type === 'commission'
+    ? (editing && editing.commission_rate && editing.service === chosenService?.id && editing.worker === chosenWorker.id
+      ? editing.commission_rate : chosenService?.commission_rate)
+    : null
 
   const fmtDate = (iso: string) => new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short', timeZone: NAIROBI_TZ })
 
@@ -189,6 +210,23 @@ export default function AdminServiceSalesPage() {
         </div>
       </div>
 
+      {commissions.length > 0 && (
+        <section aria-label="Commission owed" className="mb-5 border rounded-2xl p-4 bg-card">
+          <div className="flex items-baseline justify-between gap-3 mb-2">
+            <h3 className="text-sm font-semibold">Commission{dateFrom || dateTo ? ' in range' : ''}</h3>
+            <p className="text-sm font-bold tabular-nums">{formatKES(commissionTotal)}</p>
+          </div>
+          <ul className="divide-y">
+            {commissions.map(r => (
+              <li key={r.worker} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+                <span>{r.name} <span className="text-xs text-muted-foreground">· {r.services} service{r.services === 1 ? '' : 's'} worth {formatKES(r.sales_total)}</span></span>
+                <span className="font-semibold tabular-nums">{formatKES(r.commission_total)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {loading ? (
         <div className="space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-14 bg-muted animate-pulse rounded-xl" />)}</div>
       ) : sales.length === 0 ? (
@@ -200,6 +238,7 @@ export default function AdminServiceSalesPage() {
               <thead className="bg-muted/60">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium">Service</th>
+                  <th className="text-left px-4 py-3 font-medium">Done by</th>
                   <th className="text-left px-4 py-3 font-medium">Customer</th>
                   <th className="text-left px-4 py-3 font-medium">Date</th>
                   <th className="text-left px-4 py-3 font-medium">Payment</th>
@@ -211,6 +250,10 @@ export default function AdminServiceSalesPage() {
                 {sales.map(s => (
                   <tr key={s.id} className="border-t hover:bg-muted/30 transition-colors">
                     <td className="px-4 py-3 font-medium">{s.service_name}</td>
+                    <td className="px-4 py-3">
+                      {s.worker_name || '-'}
+                      {Number(s.commission_amount) > 0 && <span className="block text-xs text-muted-foreground">Commission {formatKES(s.commission_amount)}</span>}
+                    </td>
                     <td className="px-4 py-3 text-muted-foreground">
                       {s.customer_name || '-'}{s.customer_phone && <span className="block text-xs">{s.customer_phone}</span>}
                     </td>
@@ -231,6 +274,11 @@ export default function AdminServiceSalesPage() {
                   <div className="min-w-0">
                     <p className="font-semibold truncate">{s.service_name}</p>
                     <p className="text-xs text-muted-foreground">{fmtDate(s.served_at)} · {s.payment_method_display}</p>
+                    {s.worker_name && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        By {s.worker_name}{Number(s.commission_amount) > 0 && ` · commission ${formatKES(s.commission_amount)}`}
+                      </p>
+                    )}
                     {(s.customer_name || s.customer_phone) && (
                       <p className="text-xs text-muted-foreground mt-0.5">{[s.customer_name, s.customer_phone].filter(Boolean).join(' · ')}</p>
                     )}
@@ -286,6 +334,21 @@ export default function AdminServiceSalesPage() {
                 <label className="block text-sm font-medium mb-1.5" htmlFor="ss-when">Date &amp; time served <span className="text-danger" aria-hidden="true">*</span></label>
                 <input id="ss-when" type="datetime-local" className="input-field" value={form.served_at} required
                   onChange={e => setForm(f => ({ ...f, served_at: e.target.value }))} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1.5" htmlFor="ss-worker">Done by (optional)</label>
+                <select id="ss-worker" className="input-field" value={form.worker}
+                  onChange={e => setForm(f => ({ ...f, worker: e.target.value }))}>
+                  <option value="">Not recorded</option>
+                  {workers.map(w => <option key={w.id} value={w.id}>{w.name}{w.pay_type === 'commission' ? ' (commission)' : ''}</option>)}
+                </select>
+                {chosenWorker?.pay_type === 'commission' && (
+                  <p className="text-xs text-muted-foreground mt-1" aria-live="polite">
+                    {previewRate
+                      ? `Commission: ${formatKES(Number(form.amount || 0) * Number(previewRate) / 100)} (${Number(previewRate)}%)`
+                      : 'This service has no commission rate. Set one on the Services page.'}
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>

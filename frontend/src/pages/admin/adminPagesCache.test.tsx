@@ -78,7 +78,9 @@ const cases: Case[] = [
     name: 'Service sales', page: () => <AdminServiceSalesPage />, sees: 'Mercy Atieno',
     data: {
       '/admin/service-sales/': { results: [{ id: 1, service: null, service_name: 'Braids', amount: '1500.00', payment_method: 'cash', customer_name: 'Mercy Atieno', customer_phone: '', notes: '', served_at: when, created_at: when, created_by_username: 'admin' }], count: 1, total_amount: '1500.00' },
-      '/services/': [],
+      '/admin/services/': [],
+      '/admin/employees/': [],
+      '/admin/commissions/': [],
     },
   },
   {

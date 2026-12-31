@@ -59,22 +59,18 @@ class AdminInventoryAPITest(TestCase):
 
     # --- Cycle C1-2: record_sale is atomic, CashFlow failure must not leave stock decremented ---
     def test_admin_record_sale_rolls_back_on_cashflow_failure(self):
-        original = CashFlow.objects.create
-
-        def fail_cashflow(**kwargs):
-            raise RuntimeError('forced failure')
-
-        CashFlow.objects.create = fail_cashflow
+        from unittest import mock
+        # Revenue is written per payment by _sync_payment_revenue; make that step fail.
         self.client.raise_request_exception = False
         try:
-            self.client.post(
-                '/api/admin/inventory/record-sale/',
-                {'item_type': 'product', 'item_id': self.product.id, 'quantity': 3, 'unit_price': '500.00'},
-                content_type='application/json',
-                **self._auth(),
-            )
+            with mock.patch('app1.inventory._sync_payment_revenue', side_effect=RuntimeError('forced failure')):
+                self.client.post(
+                    '/api/admin/inventory/record-sale/',
+                    {'item_type': 'product', 'item_id': self.product.id, 'quantity': 3, 'unit_price': '500.00'},
+                    content_type='application/json',
+                    **self._auth(),
+                )
         finally:
-            CashFlow.objects.create = original
             self.client.raise_request_exception = True
 
         self.product.refresh_from_db()

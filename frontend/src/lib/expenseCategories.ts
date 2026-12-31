@@ -1,6 +1,6 @@
 export type ExpenseShop = 'beauty' | 'fashion'
 
-const BEAUTY_ONLY = ['Beauty Products']
+const BEAUTY_ONLY = ['Beauty Products', 'Commission']
 const FASHION_ONLY = ['Fashion (Clothes)', 'Fashion (Handbags)']
 const SHARED = ['Rent', 'Electricity', 'Water', 'Equipment', 'Salaries', 'Other']
 

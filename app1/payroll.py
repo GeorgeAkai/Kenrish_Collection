@@ -34,7 +34,7 @@ def post_due_salaries(today=None):
     does not back-fill years of history. Safe to call repeatedly (there is no scheduler). Returns how many were created."""
     today = today or timezone.localdate()
     created = 0
-    for emp in Employee.objects.all():
+    for emp in Employee.objects.filter(pay_type='salary'):  # commission workers are paid per service
         added = timezone.localtime(emp.created_at).date()
         begin = max(emp.start_date, added)
         last = min(today, emp.end_date) if emp.end_date else today

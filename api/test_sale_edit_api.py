@@ -1,12 +1,14 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from app1.inventory import record_sale
-from app1.models import ActivityLog, Product, SaleEdit
+from app1.models import ActivityLog, CashFlow, Product, Sale, SaleEdit
 
 
 class SaleEditAPITest(TestCase):
@@ -83,6 +85,61 @@ class SaleEditAPITest(TestCase):
         self.assertEqual(rows[1]['before']['quantity'], 3)
         self.assertEqual(rows[1]['editor_username'], 'admin')
         self.assertIn('created_at', rows[0])
+
+    def test_payment_method_can_be_corrected_and_is_audited(self):
+        self.assertEqual(self.sale.payment_method, 'cash')
+        r = self.client.patch(self.url, {'payment_method': 'mpesa'}, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()['payment_method'], 'mpesa')
+        edit = SaleEdit.objects.get()
+        self.assertEqual((edit.before['payment_method'], edit.after['payment_method']), ('cash', 'mpesa'))
+
+    def test_unknown_payment_method_is_rejected(self):
+        self.assertEqual(self.client.patch(self.url, {'payment_method': 'bitcoin'}, format='json').status_code, 400)
+        self.assertEqual(SaleEdit.objects.count(), 0)
+
+    def test_date_can_be_corrected_and_moves_the_revenue_entry_too(self):
+        new_when = timezone.now() - timedelta(days=3)
+        r = self.client.patch(self.url, {'sold_at': new_when.isoformat()}, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.created_at, new_when)
+        self.assertEqual(CashFlow.objects.get(reference_sale=self.sale).created_at, new_when)
+        self.assertIn('sold_at', SaleEdit.objects.get().after)
+        # Shows up when the list is filtered by the corrected day, not by today.
+        day = timezone.localdate(new_when).isoformat()
+        rows = self.client.get('/api/admin/inventory/sales/', {'date_from': day, 'date_to': day}).json()['results']
+        self.assertEqual([s['id'] for s in rows], [self.sale.id])
+
+    def test_future_or_invalid_dates_are_rejected(self):
+        for value in ((timezone.now() + timedelta(days=2)).isoformat(), 'yesterday', ''):
+            self.assertEqual(self.client.patch(self.url, {'sold_at': value}, format='json').status_code, 400, value)
+        self.assertEqual(SaleEdit.objects.count(), 0)
+
+    def test_sale_can_be_recorded_with_payment_method_and_an_earlier_date(self):
+        when = timezone.now() - timedelta(days=1)
+        r = self.client.post('/api/admin/inventory/record-sale/', {
+            'item_type': 'product', 'item_id': self.product.id, 'quantity': 1, 'unit_price': 500,
+            'payment_method': 'mpesa', 'sold_at': when.isoformat(),
+        }, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        sale = Sale.objects.get(pk=r.json()['id'])
+        self.assertEqual((sale.payment_method, sale.created_at), ('mpesa', when))
+        self.assertEqual(CashFlow.objects.get(reference_sale=sale).created_at, when)
+
+    def test_recording_without_date_or_method_defaults_to_now_and_cash(self):
+        r = self.client.post('/api/admin/inventory/record-sale/', {
+            'item_type': 'product', 'item_id': self.product.id, 'quantity': 1, 'unit_price': 500,
+        }, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()['payment_method'], 'cash')
+        self.assertLess(abs((timezone.now() - Sale.objects.get(pk=r.json()['id']).created_at).total_seconds()), 60)
+
+    def test_recording_rejects_bad_payment_method_or_future_date(self):
+        base = {'item_type': 'product', 'item_id': self.product.id, 'quantity': 1, 'unit_price': 500}
+        for extra in ({'payment_method': 'bitcoin'}, {'sold_at': (timezone.now() + timedelta(days=2)).isoformat()}):
+            self.assertEqual(self.client.post('/api/admin/inventory/record-sale/', dict(base, **extra), format='json').status_code, 400, extra)
+        self.assertEqual(Sale.objects.count(), 1)
 
     def test_edit_history_is_admin_only(self):
         member = User.objects.create_user(username='member', password='pass')

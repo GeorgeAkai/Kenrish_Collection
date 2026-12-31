@@ -3,17 +3,26 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Pencil, ScanLine } from 'lucide-react'
 import api from '@/lib/axios'
 import { useAdminQuery, useInvalidateAdmin } from '@/lib/adminQuery'
-import { formatKES, formatPriceRange, formatDateTime } from '@/lib/utils'
+import { formatKES, formatPriceRange, formatDateTime, toNairobiInput, fromNairobiInput } from '@/lib/utils'
 import ItemPicker from '@/components/admin/ItemPicker'
 import EditSaleModal from '@/components/admin/EditSaleModal'
+import SalePaymentsModal, { SaleStatusBadges } from '@/components/admin/SalePaymentsModal'
 import InventoryDashboard from '@/components/admin/InventoryDashboard'
 import PriceRangeHint from '@/components/admin/PriceRangeHint'
-import type { InventoryItem, Sale } from '@/lib/types'
+import { PAYMENT_METHOD_LABELS, type InventoryItem, type PaymentMethod, type Sale, type SaleBalances } from '@/lib/types'
 
-type Tab = 'stock' | 'add-stock' | 'record-sale' | 'sales' | 'scan-receipt' | 'low-stock'
+// A function, so the date starts at "now" each time the form is opened or reset.
+const emptySaleForm = () => ({
+  item_type: 'product', item_id: '', quantity: '1', unit_price: '', customer_name: '', customer_phone: '',
+  payment_method: 'cash' as PaymentMethod, sold_at: toNairobiInput(),
+  // 'later' = credit or installments: the customer pays part (or nothing) now and owes the rest.
+  pay_mode: 'full' as 'full' | 'later', amount_paid: '', collected: true,
+})
+
+type Tab = 'stock' | 'add-stock' | 'record-sale' | 'sales' | 'balances' | 'scan-receipt' | 'low-stock'
 const SECTION_TITLES: Record<Tab, string> = {
   stock: 'Stock Overview', 'add-stock': 'Add Stock', 'record-sale': 'Record Sale',
-  sales: 'Sales History', 'scan-receipt': 'Scan Receipt', 'low-stock': 'Low Stock Alerts',
+  sales: 'Sales History', balances: 'Credit & Installments', 'scan-receipt': 'Scan Receipt', 'low-stock': 'Low Stock Alerts',
 }
 type ScanStage = 'upload' | 'review' | 'done'
 
@@ -352,6 +361,7 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
   const tab = (section && section in SECTION_TITLES ? section : null) as Tab | null
   const basePath = shop ? `/admin/${shop}/inventory` : '/admin/inventory'
   const [editingSale, setEditingSale] = useState<Sale | null>(null)
+  const [paymentsSale, setPaymentsSale] = useState<Sale | null>(null)
 
   // Add stock form
   const [stockForm, setStockForm] = useState({ item_type: 'product', item_id: '', quantity: '', cost_price: '' })
@@ -363,7 +373,7 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
   const stockSearchRef = useRef<HTMLDivElement>(null)
 
   // Record sale form
-  const [saleForm, setSaleForm] = useState({ item_type: 'product', item_id: '', quantity: '1', unit_price: '', customer_name: '', customer_phone: '' })
+  const [saleForm, setSaleForm] = useState(emptySaleForm)
   const [saleSaving, setSaleSaving] = useState(false)
   const [saleMsg, setSaleMsg] = useState('')
   const [saleSelected, setSaleSelected] = useState<InventoryItem | null>(null)
@@ -371,14 +381,17 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
   // The stock list serves every page except the sales history; each is remembered between visits and refreshed
   // after anything that changes stock or sales (below).
   const inventoryQuery = useAdminQuery<{ results?: InventoryItem[] } & InventoryItem[], InventoryItem[]>('/admin/inventory/', {
-    enabled: tab !== null && tab !== 'sales', select: r => r.results ?? r,
+    enabled: tab !== null && tab !== 'sales' && tab !== 'balances', select: r => r.results ?? r,
+  })
+  const balancesQuery = useAdminQuery<SaleBalances>('/admin/inventory/balances/', {
+    enabled: tab === 'balances', params: shop ? { shop } : {},
   })
   const salesQuery = useAdminQuery<{ results?: Sale[] } & Sale[], Sale[]>('/admin/inventory/sales/', {
     enabled: tab === 'sales', select: r => r.results ?? r,
   })
   const inventoryRaw = inventoryQuery.data ?? []
   const salesRaw = salesQuery.data ?? []
-  const loading = tab === 'sales' ? salesQuery.isPending : inventoryQuery.isPending
+  const loading = tab === 'sales' ? salesQuery.isPending : tab === 'balances' ? balancesQuery.isPending : inventoryQuery.isPending
   const refresh = useInvalidateAdmin()
   const inventory = inventoryRaw.filter(i => matchesShop(i.item_type, shop))
   const sales = salesRaw.filter(s => matchesShop(s.item_type, shop))
@@ -421,14 +434,17 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
         unit_price: parseFloat(saleForm.unit_price),
         customer_name: saleForm.customer_name,
         customer_phone: saleForm.customer_phone,
+        payment_method: saleForm.payment_method,
+        sold_at: fromNairobiInput(saleForm.sold_at),
+        ...(saleForm.pay_mode === 'later' ? { amount_paid: saleForm.amount_paid || '0', collected: saleForm.collected } : {}),
       })
       setSaleMsg('Sale recorded successfully!')
-      setSaleForm({ item_type: 'product', item_id: '', quantity: '1', unit_price: '', customer_name: '', customer_phone: '' })
+      setSaleForm(emptySaleForm())
       setSaleSelected(null)
       refresh()
     } catch (err: unknown) {
-      const response = (err as { response?: { data?: Record<string, string[]> } }).response
-      setSaleMsg(response?.data ? JSON.stringify(response.data) : 'Failed to record sale.')
+      const response = (err as { response?: { data?: { detail?: string } } }).response
+      setSaleMsg(response?.data?.detail ?? (response?.data ? JSON.stringify(response.data) : 'Failed to record sale.'))
     } finally {
       setSaleSaving(false)
     }
@@ -599,25 +615,74 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Quantity <span className="text-danger" aria-hidden="true">*</span></label>
-              <input type="number" required min="1" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+              <label htmlFor="sale-qty" className="block text-sm font-medium mb-1">Quantity <span className="text-danger" aria-hidden="true">*</span></label>
+              <input id="sale-qty" type="number" required min="1" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={saleForm.quantity} onChange={e => setSaleForm(f => ({ ...f, quantity: e.target.value }))} />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Unit Price (KES) <span className="text-danger" aria-hidden="true">*</span></label>
-              <input type="number" required step="any" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+              <label htmlFor="sale-price" className="block text-sm font-medium mb-1">Unit Price (KES) <span className="text-danger" aria-hidden="true">*</span></label>
+              <input id="sale-price" type="number" required step="any" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={saleForm.unit_price} onChange={e => setSaleForm(f => ({ ...f, unit_price: e.target.value }))} />
               {saleSelected && <PriceRangeHint price={saleSelected.price} maxPrice={saleSelected.max_price} unitPrice={saleForm.unit_price} />}
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Customer Name <span className="font-normal text-muted-foreground">(optional)</span></label>
-              <input type="text" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+              <label htmlFor="sale-customer" className="block text-sm font-medium mb-1">Customer Name <span className="font-normal text-muted-foreground">(optional)</span></label>
+              <input id="sale-customer" type="text" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={saleForm.customer_name} onChange={e => setSaleForm(f => ({ ...f, customer_name: e.target.value }))} />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Customer Phone (+254…) <span className="font-normal text-muted-foreground">(optional)</span></label>
-              <input type="tel" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+              <label htmlFor="sale-phone" className="block text-sm font-medium mb-1">Customer Phone (+254…) <span className="font-normal text-muted-foreground">(optional)</span></label>
+              <input id="sale-phone" type="tel" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                 value={saleForm.customer_phone} onChange={e => setSaleForm(f => ({ ...f, customer_phone: e.target.value }))} placeholder="+254700000000" />
+            </div>
+            <fieldset className="border rounded-md p-3 space-y-3">
+              <legend className="px-1 text-sm font-medium">How is the customer paying?</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="pay-mode" checked={saleForm.pay_mode === 'full'}
+                    onChange={() => setSaleForm(f => ({ ...f, pay_mode: 'full', collected: true }))} /> Paid in full
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="pay-mode" checked={saleForm.pay_mode === 'later'}
+                    onChange={() => setSaleForm(f => ({ ...f, pay_mode: 'later' }))} /> Credit or installments
+                </label>
+              </div>
+              {saleForm.pay_mode === 'later' && (() => {
+                const total = (parseInt(saleForm.quantity) || 0) * (parseFloat(saleForm.unit_price) || 0)
+                const owed = Math.max(0, total - (parseFloat(saleForm.amount_paid) || 0))
+                return (
+                  <div className="space-y-2">
+                    <div>
+                      <label htmlFor="sale-paid-now" className="block text-sm font-medium mb-1">Paid now (KES)</label>
+                      <input id="sale-paid-now" type="number" min="0" max={total || undefined} step="any" placeholder="0 if nothing yet"
+                        className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                        value={saleForm.amount_paid} onChange={e => setSaleForm(f => ({ ...f, amount_paid: e.target.value }))} />
+                      <p className="text-xs text-muted-foreground mt-1" aria-live="polite">Balance owed: <span className="font-semibold">{formatKES(owed)}</span></p>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" checked={saleForm.collected} onChange={e => setSaleForm(f => ({ ...f, collected: e.target.checked }))} />
+                      The customer has taken the item
+                    </label>
+                    {!saleForm.collected && <p className="text-xs text-muted-foreground">It will be set aside for them: it leaves the stock now, so it cannot be sold to someone else.</p>}
+                    <p className="text-xs text-muted-foreground">Enter the customer's name or phone above, so you know who owes the balance.</p>
+                  </div>
+                )
+              })()}
+            </fieldset>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="sale-payment" className="block text-sm font-medium mb-1">{saleForm.pay_mode === 'later' ? 'Paid now by' : 'Payment'}</label>
+                <select id="sale-payment" className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                  value={saleForm.payment_method} onChange={e => setSaleForm(f => ({ ...f, payment_method: e.target.value as PaymentMethod }))}>
+                  {Object.entries(PAYMENT_METHOD_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="sale-when" className="block text-sm font-medium mb-1">Date and time</label>
+                <input id="sale-when" type="datetime-local" required max={toNairobiInput()}
+                  className="w-full border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
+                  value={saleForm.sold_at} onChange={e => setSaleForm(f => ({ ...f, sold_at: e.target.value }))} />
+              </div>
             </div>
             {saleMsg && <p className={`text-sm ${saleMsg.includes('success') ? 'text-green-600' : 'text-red-600'}`}>{saleMsg}</p>}
             <button type="submit" disabled={saleSaving} className="btn-modern btn-modern--primary">
@@ -644,16 +709,23 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>Qty: {s.quantity} @ {formatKES(s.unit_price)}</span>
+                    <span>{PAYMENT_METHOD_LABELS[s.payment_method]}</span>
                     {s.customer_name && <span>{s.customer_name}</span>}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
                       {formatDateTime(s.created_at)}
-                      {s.edited && <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">Edited</span>}
+                      {s.edited && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">Edited</span>}
+                      <SaleStatusBadges sale={s} />
                     </p>
-                    <button type="button" onClick={() => setEditingSale(s)} className="text-xs flex items-center gap-1 text-primary" aria-label={`Edit sale of ${s.item_name}`}>
-                      <Pencil size={12} /> Edit
-                    </button>
+                    <span className="flex items-center gap-3">
+                      <button type="button" onClick={() => setPaymentsSale(s)} className="text-xs text-primary" aria-label={`Payments for ${s.item_name}`}>Payments</button>
+                      {!s.cancelled_at && (
+                        <button type="button" onClick={() => setEditingSale(s)} className="text-xs flex items-center gap-1 text-primary" aria-label={`Edit sale of ${s.item_name}`}>
+                          <Pencil size={12} /> Edit
+                        </button>
+                      )}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -667,6 +739,7 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
                     <th className="text-left px-4 py-3 font-medium">Qty</th>
                     <th className="text-left px-4 py-3 font-medium">Unit Price</th>
                     <th className="text-left px-4 py-3 font-medium">Total</th>
+                    <th className="text-left px-4 py-3 font-medium">Payment</th>
                     <th className="text-left px-4 py-3 font-medium">Customer</th>
                     <th className="text-left px-4 py-3 font-medium">Date</th>
                     <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
@@ -679,24 +752,85 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
                       <td className="px-4 py-3">{s.quantity}</td>
                       <td className="px-4 py-3">{formatKES(s.unit_price)}</td>
                       <td className="px-4 py-3 font-semibold">{formatKES(s.total_amount)}</td>
+                      <td className="px-4 py-3">{PAYMENT_METHOD_LABELS[s.payment_method]}</td>
                       <td className="px-4 py-3">{s.customer_name || '-'}</td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        {formatDateTime(s.created_at)}
-                        {s.edited && <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">Edited</span>}
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {formatDateTime(s.created_at)}
+                          {s.edited && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">Edited</span>}
+                          <SaleStatusBadges sale={s} />
+                        </span>
                       </td>
-                      <td className="px-4 py-3 text-right">
-                        <button type="button" onClick={() => setEditingSale(s)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline" aria-label={`Edit sale of ${s.item_name}`}>
-                          <Pencil size={12} /> Edit
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <button type="button" onClick={() => setPaymentsSale(s)} className="text-xs text-primary hover:underline mr-3" aria-label={`Payments for ${s.item_name}`}>
+                          Payments
                         </button>
+                        {!s.cancelled_at && (
+                          <button type="button" onClick={() => setEditingSale(s)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline" aria-label={`Edit sale of ${s.item_name}`}>
+                            <Pencil size={12} /> Edit
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
-                  {sales.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">No sales recorded.</td></tr>}
+                  {sales.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">No sales recorded.</td></tr>}
                 </tbody>
               </table>
             </div>
           </>
         )
+      )}
+
+      {tab === 'balances' && (
+        loading ? <div className="text-center py-10 text-muted-foreground">Loading…</div> : (() => {
+          const b = balancesQuery.data
+          const rows = b?.results ?? []
+          return (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="border rounded-xl p-4 bg-card">
+                  <p className="text-xs text-muted-foreground">Owed to you</p>
+                  <p className="text-2xl font-semibold">{formatKES(b?.total_owed ?? 0)}</p>
+                </div>
+                <div className="border rounded-xl p-4 bg-card">
+                  <p className="text-xs text-muted-foreground">Customers owing</p>
+                  <p className="text-2xl font-semibold">{b?.owing_count ?? 0}</p>
+                </div>
+                <div className="border rounded-xl p-4 bg-card">
+                  <p className="text-xs text-muted-foreground">Set aside, not collected</p>
+                  <p className="text-2xl font-semibold">{b?.uncollected_count ?? 0}</p>
+                </div>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                To sell on credit or installments, choose <Link to={`${basePath}/record-sale`} className="text-primary underline">Record Sale</Link> → "Credit or installments". Oldest first.
+              </p>
+              {rows.length === 0 ? (
+                <p className="py-10 text-center text-muted-foreground border rounded-xl">Nobody owes anything and nothing is waiting to be collected.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {rows.map(s => (
+                    <li key={s.id} className="border rounded-xl p-4 bg-card flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="flex-1 min-w-[14rem]">
+                        <p className="font-medium text-sm">{s.customer_name || s.customer_phone || 'Customer'}
+                          {s.customer_name && s.customer_phone && <span className="text-muted-foreground font-normal"> · {s.customer_phone}</span>}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{s.item_name} × {s.quantity} · sold {formatDateTime(s.created_at)}</p>
+                        <p className="text-xs text-muted-foreground">Paid {formatKES(s.amount_paid)} of {formatKES(s.total_amount)}
+                          {s.payments.length > 0 && ` in ${s.payments.length} payment${s.payments.length === 1 ? '' : 's'}`}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-1"><SaleStatusBadges sale={s} /></div>
+                      </div>
+                      <p className="text-lg font-semibold tabular-nums">{Number(s.balance) > 0 ? formatKES(s.balance) : 'Paid up'}</p>
+                      <button type="button" onClick={() => setPaymentsSale(s)} className="btn-modern btn-modern--primary text-sm"
+                        aria-label={`Payments for ${s.item_name} by ${s.customer_name || s.customer_phone}`}>
+                        {Number(s.balance) > 0 ? 'Add payment' : 'Mark collected'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })()
       )}
 
       {tab === 'scan-receipt' && <ScanReceiptPanel inventory={inventory} />}
@@ -723,6 +857,14 @@ export default function AdminInventoryPage({ shop }: { shop?: Shop } = {}) {
           </ul>
         )
       })()}
+
+      {paymentsSale && (
+        <SalePaymentsModal
+          sale={paymentsSale}
+          onClose={() => setPaymentsSale(null)}
+          onChanged={() => refresh()}  // balances, stock, revenue and the dashboard numbers may all have moved
+        />
+      )}
 
       {editingSale && (
         <EditSaleModal

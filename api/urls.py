@@ -77,6 +77,11 @@ urlpatterns = [
     path('admin/inventory/sales/', views.admin_sales_list, name='api-admin-sales'),
     path('admin/inventory/sales/<int:pk>/', views.admin_sale_detail, name='api-admin-sale-detail'),
     path('admin/inventory/sales/<int:pk>/edits/', views.admin_sale_edits, name='api-admin-sale-edits'),
+    path('admin/inventory/sales/<int:pk>/payments/', views.admin_sale_payments, name='api-admin-sale-payments'),
+    path('admin/inventory/sales/<int:pk>/payments/<int:payment_pk>/', views.admin_sale_payment_detail, name='api-admin-sale-payment-detail'),
+    path('admin/inventory/sales/<int:pk>/collect/', views.admin_sale_collect, name='api-admin-sale-collect'),
+    path('admin/inventory/sales/<int:pk>/cancel/', views.admin_sale_cancel, name='api-admin-sale-cancel'),
+    path('admin/inventory/balances/', views.admin_sale_balances, name='api-admin-sale-balances'),
     path('admin/inventory/clear-sales/', views.admin_clear_sales, name='api-admin-clear-sales'),
     path('admin/expenses/', views.admin_expenses, name='api-admin-expense'),
     path('admin/expenses/<int:pk>/', views.admin_expense_detail, name='api-admin-expense-detail'),
@@ -91,6 +96,7 @@ urlpatterns = [
     path('admin/audit/', views.admin_audit_list, name='api-admin-audit'),
     path('admin/service-sales/', views.admin_service_sale_list, name='api-admin-service-sale-list'),
     path('admin/service-sales/<int:pk>/', views.admin_service_sale_detail, name='api-admin-service-sale-detail'),
+    path('admin/commissions/', views.admin_commissions, name='api-admin-commissions'),
     path('admin/cash-flow/', views.admin_cash_flow, name='api-admin-cash-flow'),
 
     # --- 11. Admin Users ---

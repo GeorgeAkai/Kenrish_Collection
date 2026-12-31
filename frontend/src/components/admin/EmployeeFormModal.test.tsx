@@ -10,7 +10,7 @@ vi.mock('@/lib/axios', () => ({ default: { post: vi.fn(), patch: vi.fn() } }))
 
 const wanjiru: Employee = {
   id: 3, name: 'Wanjiru Kamau', phone: '+254712345678', email: 'w@example.com', start_date: '2026-03-01', end_date: null,
-  monthly_salary: '18000.00', shop: 'beauty', schedule: defaultSchedule(), off_days: ['sun'], is_active: true, works_today: true,
+  monthly_salary: '18000.00', pay_type: 'salary', shop: 'beauty', schedule: defaultSchedule(), off_days: ['sun'], is_active: true, works_today: true,
   created_at: '2026-03-01T08:00:00Z',
 }
 
@@ -33,8 +33,20 @@ describe('EmployeeFormModal', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(api.post).toHaveBeenCalledWith('/admin/employees/', {
       name: 'Achieng Otieno', phone: '0722111333', email: '', start_date: '2026-10-01', end_date: null,
-      monthly_salary: '15000', shop: 'fashion', schedule: defaultSchedule(),
+      monthly_salary: '15000', pay_type: 'salary', shop: 'fashion', schedule: defaultSchedule(),
     })
+  })
+
+  it('adds a commission worker without asking for a salary', async () => {
+    render(<EmployeeFormModal onClose={vi.fn()} onSaved={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText(/^name/i), 'Njeri')
+    await userEvent.type(screen.getByLabelText(/start date/i), '2026-10-01')
+    await userEvent.selectOptions(screen.getByLabelText(/paid by/i), 'commission')
+    expect(screen.queryByLabelText(/monthly salary/i)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /save employee/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/employees/', expect.objectContaining({
+      name: 'Njeri', pay_type: 'commission', monthly_salary: '0',
+    })))
   })
 
   it('offers Beauty, Fashion and Both shops', () => {

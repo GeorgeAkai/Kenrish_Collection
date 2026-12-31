@@ -2,12 +2,21 @@ import { useState, useRef } from 'react'
 import api from '@/lib/axios'
 import { useAdminQuery, useInvalidateAdmin } from '@/lib/adminQuery'
 import { formatKES, formatDateTime, formatDate } from '@/lib/utils'
-import type { Invoice } from '@/lib/types'
+import { LOGO_URL } from '@/lib/brand'
+import { SHOP_PHONE } from '@/lib/stores'
+import type { Invoice, Service } from '@/lib/types'
 
-const LOGO_URL = '/static/kenrish.png'
+type ItemType = 'product' | 'handbag' | 'clothes' | 'service'
+
+const ITEM_TYPES: { value: ItemType; label: string }[] = [
+  { value: 'product', label: 'Beauty product' },
+  { value: 'service', label: 'Salon service' },
+  { value: 'clothes', label: 'Clothes' },
+  { value: 'handbag', label: 'Handbag' },
+]
 
 interface LineItem {
-  item_type: 'product' | 'handbag' | 'clothes'
+  item_type: ItemType
   item_id: string
   quantity: string
   unit_price: string
@@ -19,62 +28,72 @@ interface CatalogItem {
   price: string
 }
 
+// The invoice is printed from a bare window without the app's stylesheet, so it carries its own inline styles.
+const ink = '#1f1f1f'
+const muted = '#6b6b6b'
+const gold = '#b08d57'
+const cell = { padding: '8px 6px', borderBottom: '1px solid #e5e5e5' } as const
+
 function PrintableInvoice({ invoice }: { invoice: Invoice }) {
   return (
-    <div className="p-8 font-sans text-sm">
-      <div className="flex justify-between items-start mb-8">
-        <div>
-          <img
-            src={LOGO_URL}
-            alt="Kenrish Collection"
-            style={{ width: '72px', height: 'auto', display: 'block', marginBottom: '8px' }}
-          />
-          <h1 className="text-2xl font-bold">Kenrish Collection</h1>
-          <p className="text-gray-600 mt-1">Shabaab, Nakuru, Kenya</p>
-          <p className="text-gray-600">Tel: 0708 440390</p>
+    <div style={{ padding: '32px', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '13px', color: ink }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', borderBottom: `2px solid ${gold}`, paddingBottom: '16px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <img src={LOGO_URL} alt="Kenrish Collection" width={72} height={72}
+            style={{ width: '72px', height: '72px', objectFit: 'cover', borderRadius: '8px', background: '#000' }} />
+          <div>
+            <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 700 }}>Kenrish Collection</h1>
+            <p style={{ margin: '2px 0 0', color: gold, fontWeight: 600 }}>Beauty Services · Fashion</p>
+            <p style={{ margin: '4px 0 0', color: muted }}>Shabaab, Nakuru, Kenya</p>
+            <p style={{ margin: 0, color: muted }}>Tel: {SHOP_PHONE}</p>
+          </div>
         </div>
-        <div className="text-right">
-          <p className="text-lg font-bold text-gray-800">{invoice.invoice_number}</p>
-          <p className="text-gray-600 mt-1">{formatDate(invoice.created_at)}</p>
+        <div style={{ textAlign: 'right' }}>
+          <p style={{ margin: 0, fontSize: '12px', letterSpacing: '2px', color: muted }}>INVOICE</p>
+          <p style={{ margin: '2px 0 0', fontSize: '16px', fontWeight: 700 }}>{invoice.invoice_number}</p>
+          <p style={{ margin: '2px 0 0', color: muted }}>{formatDate(invoice.created_at)}</p>
         </div>
       </div>
 
-      <div className="mb-8 p-4 bg-gray-50 rounded">
-        <h2 className="font-semibold text-gray-700 mb-2">Bill To:</h2>
-        <p className="font-medium">{invoice.customer_name}</p>
-        {invoice.customer_phone && <p className="text-gray-600">{invoice.customer_phone}</p>}
+      <div style={{ marginBottom: '24px', padding: '12px 14px', background: '#f7f5f1', borderRadius: '6px' }}>
+        <p style={{ margin: '0 0 4px', fontSize: '11px', letterSpacing: '1px', color: muted }}>BILL TO</p>
+        <p style={{ margin: 0, fontWeight: 600 }}>{invoice.customer_name}</p>
+        {invoice.customer_phone && <p style={{ margin: 0, color: muted }}>{invoice.customer_phone}</p>}
       </div>
 
-      <table className="w-full border-collapse mb-8">
+      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '24px' }}>
         <thead>
-          <tr className="border-b-2 border-gray-300">
-            <th className="text-left py-2">Description</th>
-            <th className="text-center py-2">Qty</th>
-            <th className="text-right py-2">Unit Price</th>
-            <th className="text-right py-2">Subtotal</th>
+          <tr style={{ borderBottom: `2px solid ${ink}` }}>
+            <th style={{ ...cell, textAlign: 'left' }}>Description</th>
+            <th style={{ ...cell, textAlign: 'center' }}>Qty</th>
+            <th style={{ ...cell, textAlign: 'right' }}>Unit price</th>
+            <th style={{ ...cell, textAlign: 'right' }}>Amount</th>
           </tr>
         </thead>
         <tbody>
           {invoice.items?.map((item, i) => (
-            <tr key={i} className="border-b border-gray-200">
-              <td className="py-2">{item.item_name} <span className="text-gray-500 capitalize">({item.item_type})</span></td>
-              <td className="text-center py-2">{item.quantity}</td>
-              <td className="text-right py-2">{formatKES(item.unit_price)}</td>
-              <td className="text-right py-2">{formatKES(item.subtotal)}</td>
+            <tr key={i}>
+              <td style={{ ...cell, textAlign: 'left' }}>
+                <span style={{ fontWeight: 600 }}>{item.item_name ?? 'Item'}</span>
+                <span style={{ display: 'block', fontSize: '11px', color: muted }}>{item.category}</span>
+              </td>
+              <td style={{ ...cell, textAlign: 'center' }}>{item.quantity}</td>
+              <td style={{ ...cell, textAlign: 'right' }}>{formatKES(item.unit_price)}</td>
+              <td style={{ ...cell, textAlign: 'right' }}>{formatKES(item.subtotal)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr className="border-t-2 border-gray-400 font-bold">
-            <td colSpan={3} className="text-right py-3">TOTAL</td>
-            <td className="text-right py-3">{formatKES(invoice.grand_total)}</td>
+          <tr>
+            <td colSpan={3} style={{ padding: '12px 6px', textAlign: 'right', fontWeight: 700, borderTop: `2px solid ${ink}` }}>TOTAL</td>
+            <td style={{ padding: '12px 6px', textAlign: 'right', fontWeight: 700, fontSize: '15px', borderTop: `2px solid ${ink}` }}>{formatKES(invoice.grand_total)}</td>
           </tr>
         </tfoot>
       </table>
 
-      <div className="mt-8 text-center text-gray-500 text-xs border-t pt-4">
-        <p>Thank you for shopping at Kenrish Collection!</p>
-        <p>Mon–Sat 7:30AM–7PM · Shabaab, Nakuru, Kenya</p>
+      <div style={{ marginTop: '32px', textAlign: 'center', color: muted, fontSize: '11px', borderTop: '1px solid #e5e5e5', paddingTop: '12px' }}>
+        <p style={{ margin: 0 }}>Thank you for choosing Kenrish Collection!</p>
+        <p style={{ margin: '2px 0 0' }}>Mon–Sat 7:30AM–7PM · Shabaab, Nakuru, Kenya · {SHOP_PHONE}</p>
       </div>
     </div>
   )
@@ -105,6 +124,9 @@ export default function AdminInvoicesPage() {
     product: useCatalog('/products/', showCreate),
     handbag: useCatalog('/handbags/', showCreate),
     clothes: useCatalog('/clothes/', showCreate),
+    // Services list a fixed price or a starting price; either pre-fills the line.
+    service: (useAdminQuery<{ results?: Service[] } & Service[], Service[]>('/admin/services/', { enabled: showCreate, select: r => r.results ?? r }).data ?? [])
+      .map(s => ({ id: s.id, name: s.name, price: s.price ?? s.price_from ?? '' })),
   }
 
   // An invoice you have opened once opens instantly the next time.
@@ -126,7 +148,7 @@ export default function AdminInvoicesPage() {
       if (idx !== i) return l
       // Changing type resets the selected item and price
       if (key === 'item_type') {
-        return { ...l, item_type: value as LineItem['item_type'], item_id: '', unit_price: '' }
+        return { ...l, item_type: value as ItemType, item_id: '', unit_price: '' }
       }
       // Selecting an item auto-fills its price
       if (key === 'item_id') {
@@ -172,19 +194,19 @@ export default function AdminInvoicesPage() {
   function handlePrint() {
     if (!printRef.current) return
     const html = printRef.current.innerHTML
-    const win = window.open('', '_blank')!
+    const win = window.open('', '_blank')
+    if (!win) return
     win.document.write(`
       <!DOCTYPE html><html><head>
       <title>Invoice ${viewInvoice?.invoice_number}</title>
-      <style>
-        body { font-family: Arial, sans-serif; font-size: 13px; margin: 0; padding: 0; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 8px; }
-      </style>
+      <style>@page { margin: 12mm; } body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }</style>
       </head><body>${html}</body></html>
     `)
     win.document.close()
-    win.print()
+    // Wait for the logo, or it prints as an empty box.
+    const images = Array.from(win.document.images)
+    Promise.all(images.map(img => img.complete ? null : new Promise(done => { img.onload = img.onerror = done })))
+      .then(() => win.print())
   }
 
   const grandTotal = lines.reduce((sum, l) => {
@@ -297,18 +319,16 @@ export default function AdminInvoicesPage() {
                     <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-12 sm:gap-2 items-end">
                       <div className="col-span-1 sm:col-span-3">
                         <label className="block text-xs text-muted-foreground mb-1">Type <span className="text-danger" aria-hidden="true">*</span></label>
-                        <select value={line.item_type} onChange={e => updateLine(i, 'item_type', e.target.value as LineItem['item_type'])}
+                        <select value={line.item_type} aria-label={`Line ${i + 1} type`} onChange={e => updateLine(i, 'item_type', e.target.value)}
                           className="w-full border rounded-md px-2 py-1.5 text-xs bg-background focus:outline-none focus:ring-2 focus:ring-ring">
-                          <option value="product">Product</option>
-                          <option value="handbag">Handbag</option>
-                          <option value="clothes">Clothes</option>
+                          {ITEM_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                         </select>
                       </div>
                       <div className="col-span-1 sm:col-span-4">
-                        <label className="block text-xs text-muted-foreground mb-1">Item Name <span className="text-danger" aria-hidden="true">*</span></label>
-                        <select value={line.item_id} onChange={e => updateLine(i, 'item_id', e.target.value)}
+                        <label className="block text-xs text-muted-foreground mb-1">{line.item_type === 'service' ? 'Service' : 'Item Name'} <span className="text-danger" aria-hidden="true">*</span></label>
+                        <select value={line.item_id} aria-label={`Line ${i + 1} item`} onChange={e => updateLine(i, 'item_id', e.target.value)}
                           className="w-full border rounded-md px-2 py-1.5 text-xs bg-background focus:outline-none focus:ring-2 focus:ring-ring">
-                          <option value="">Select {line.item_type}…</option>
+                          <option value="">Select {ITEM_TYPES.find(t => t.value === line.item_type)?.label.toLowerCase()}…</option>
                           {catalog[line.item_type]?.map(item => (
                             <option key={item.id} value={item.id}>{item.name}</option>
                           ))}

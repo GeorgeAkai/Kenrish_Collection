@@ -1,3 +1,5 @@
+from decimal import Decimal, ROUND_HALF_UP
+
 from django.db import models
 from django.contrib.auth.models import User
 from django.db.models import Avg
@@ -244,6 +246,9 @@ class Service(models.Model):
     price_to = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     image = models.ImageField(upload_to='services/', null=True, blank=True)
     average_rating = models.FloatField(default=0.0)
+    # Percent of the price a commission worker earns for doing this service (e.g. 40, 50). Null = no commission.
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True,
+                                          validators=[MinValueValidator(0), MaxValueValidator(100)])
 
     def __str__(self):
         return self.name
@@ -275,6 +280,12 @@ class ServiceSale(models.Model):
     customer_name = models.CharField(max_length=255, blank=True)
     customer_phone = models.CharField(max_length=20, blank=True)
     customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL, related_name='service_sales')
+    # Who did the service. A commission worker earns commission_rate% of the amount, posted as a Commission expense.
+    worker = models.ForeignKey('Employee', null=True, blank=True, on_delete=models.SET_NULL, related_name='service_sales')
+    # The service's rate when the work was done, so changing a rate later does not rewrite past pay.
+    # Cleared (and taken again from the service) when the service or the worker of a sale changes.
+    commission_rate = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    commission_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     notes = models.TextField(blank=True)
     served_at = models.DateTimeField(default=timezone.now)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -289,7 +300,9 @@ class ServiceSale(models.Model):
         if self.customer_id is None:
             from .customers import resolve_customer  # customers.py imports models
             self.customer = resolve_customer(self.customer_name, self.customer_phone)
+        self._compute_commission()
         super().save(*args, **kwargs)
+        self._sync_commission_expense()
         CashFlow.objects.update_or_create(
             reference_service_sale=self,
             defaults={
@@ -302,6 +315,29 @@ class ServiceSale(models.Model):
         )
         # created_at is auto_now_add, so backdate via update() to keep analytics on the day served.
         CashFlow.objects.filter(reference_service_sale=self).update(created_at=self.served_at)
+
+    def _compute_commission(self):
+        earns = self.worker is not None and self.worker.pay_type == 'commission'
+        if not earns:
+            self.commission_rate = None
+        elif self.commission_rate is None and self.service is not None:
+            self.commission_rate = self.service.commission_rate
+        rate = self.commission_rate if earns else None
+        self.commission_amount = (Decimal(self.amount) * rate / 100).quantize(Decimal('0.01'), ROUND_HALF_UP) \
+            if rate else Decimal('0.00')
+
+    def _sync_commission_expense(self):
+        if self.commission_amount > 0:
+            Expense.objects.update_or_create(service_sale=self, defaults={
+                'description': f'Commission: {self.worker.name} ({self.service_name})',
+                'amount': self.commission_amount,
+                'category': 'Commission',
+                'shop': 'beauty',
+                'date_purchased': timezone.localdate(self.served_at),
+                'created_by': self.created_by,
+            })
+        else:
+            Expense.objects.filter(service_sale=self).delete()
 
     def __str__(self):
         return f'{self.service_name} - Ksh {self.amount}'
@@ -414,7 +450,17 @@ class Sale(models.Model):
     customer_name = models.CharField(max_length=255, blank=True)
     customer_phone = models.CharField(max_length=20, blank=True)
     customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.SET_NULL, related_name='sales')
+    payment_method = models.CharField(max_length=10, choices=ServiceSale.PAYMENT_CHOICES, default='cash')
+    # Credit and installments: the money comes in as SalePayment rows (each one is revenue on the day paid).
+    # amount_paid is their sum, kept up to date by inventory.py. Balance = total_amount - amount_paid.
+    amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # False while the item is set aside for the customer (stock already taken out) but not yet picked up.
+    collected = models.BooleanField(default=True)
+    collected_at = models.DateTimeField(null=True, blank=True)
+    # Set when the customer backs out: the stock goes back and the sale stops counting as a sale.
+    cancelled_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+    # When the sale happened. auto_now_add, so backdating or correcting it goes through update() (inventory.py).
     created_at = models.DateTimeField(auto_now_add=True)
 
     def _target_item(self):
@@ -433,19 +479,46 @@ class Sale(models.Model):
                 item.stock_quantity = max(0, item.stock_quantity - self.quantity)
                 item.save()
 
-            # Product = Beauty (cosmetics); Handbag/Clothes = Fashion.
+            # Paid in full on the spot: one payment, which is the revenue. Product = Beauty; Handbag/Clothes = Fashion.
+            payment = SalePayment.objects.create(sale=self, amount=self.total_amount, method=self.payment_method,
+                                                 paid_at=self.created_at, created_by=self.created_by)
             CashFlow.objects.create(
                 transaction_type='REVENUE',
                 shop='beauty' if self.product else 'fashion',
                 amount=self.total_amount,
                 description=f"Sale: {self._target_item().name if self._target_item() else 'Item'} x{self.quantity}",
                 reference_sale=self,
+                reference_sale_payment=payment,
                 created_by=self.created_by
             )
+            Sale.objects.filter(pk=self.pk).update(amount_paid=self.total_amount)
+            self.amount_paid = self.total_amount
+
+    @property
+    def balance(self):
+        return Decimal(self.total_amount) - Decimal(self.amount_paid)
 
     def __str__(self):
         item = self._target_item()
         return f"Sale - {(item.name if item else 'Item')} x{self.quantity}"
+
+
+class SalePayment(models.Model):
+    """Money received for a sale: the whole price for an ordinary sale, or one deposit or installment.
+    Each payment has its own CashFlow revenue row dated when it was paid (inventory.py keeps them in step)."""
+    sale = models.ForeignKey(Sale, on_delete=models.CASCADE, related_name='payments')
+    amount = models.DecimalField(max_digits=10, decimal_places=2, validators=[MinValueValidator(0)])
+    method = models.CharField(max_length=10, choices=ServiceSale.PAYMENT_CHOICES, default='cash')
+    paid_at = models.DateTimeField(default=timezone.now)
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['paid_at', 'id']
+
+    def __str__(self):
+        return f'Payment of Ksh {self.amount} for sale #{self.sale_id}'
 
 
 class AuditEntry(models.Model):
@@ -527,6 +600,8 @@ class CashFlow(models.Model):
     # and are treated as legacy Fashion revenue by the analytics layer.
     shop = models.CharField(max_length=20, choices=SHOP_CHOICES, null=True, blank=True)
     reference_sale = models.ForeignKey(Sale, on_delete=models.CASCADE, null=True, blank=True)
+    reference_sale_payment = models.OneToOneField(SalePayment, on_delete=models.CASCADE, null=True, blank=True,
+                                                  related_name='cashflow')
     reference_service_sale = models.ForeignKey('ServiceSale', on_delete=models.CASCADE, null=True, blank=True)
     reference_transaction = models.ForeignKey(InventoryTransaction, on_delete=models.CASCADE, null=True, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -559,13 +634,16 @@ def default_schedule():
 class Employee(models.Model):
     """Staff member. Salary posts monthly as a Salaries expense (see payroll.py). Admin-only data."""
     SHOP_CHOICES = [('beauty', 'Beauty'), ('fashion', 'Fashion'), ('both', 'Both shops')]
+    # Commission workers are not salaried: they earn a share of each service they do (ServiceSale.worker).
+    PAY_TYPES = [('salary', 'Salary'), ('commission', 'Commission')]
 
     name = models.CharField(max_length=255)
     phone = models.CharField(max_length=20, blank=True)
     email = models.EmailField(blank=True)
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)  # last working day; null = still employed
-    monthly_salary = models.DecimalField(max_digits=10, decimal_places=2)
+    monthly_salary = models.DecimalField(max_digits=10, decimal_places=2, default=0)  # 0 for commission workers
+    pay_type = models.CharField(max_length=10, choices=PAY_TYPES, default='salary')
     shop = models.CharField(max_length=10, choices=SHOP_CHOICES, default='both')
     schedule = models.JSONField(default=default_schedule)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -588,7 +666,7 @@ class Employee(models.Model):
 # What an expense can be filed under. 'Stock Purchase' is written by add_stock and stays valid for old rows.
 EXPENSE_CATEGORIES = [
     'Beauty Products', 'Fashion (Clothes)', 'Fashion (Handbags)',
-    'Rent', 'Electricity', 'Water', 'Equipment', 'Salaries', 'Other',
+    'Rent', 'Electricity', 'Water', 'Equipment', 'Salaries', 'Commission', 'Other',
 ]
 
 
@@ -630,6 +708,8 @@ class Expense(models.Model):
     period = models.DateField(null=True, blank=True)  # first day of the month this row covers
     # Set when payroll posted this row (a month's salary for that employee).
     employee = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL, related_name='salary_expenses')
+    # Set when a service sale by a commission worker posted this row; kept in step by ServiceSale.save().
+    service_sale = models.OneToOneField(ServiceSale, null=True, blank=True, on_delete=models.CASCADE, related_name='commission_expense')
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
 
@@ -670,23 +750,43 @@ class Invoice(models.Model):
 
 
 class InvoiceItem(models.Model):
-    ITEM_TYPES = [('product', 'Product'), ('handbag', 'Handbag'), ('clothes', 'Clothes')]
+    ITEM_TYPES = [('product', 'Beauty product'), ('handbag', 'Handbag'), ('clothes', 'Clothes'), ('service', 'Salon service')]
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='items')
     item_type = models.CharField(max_length=10, choices=ITEM_TYPES)
     product = models.ForeignKey('Product', null=True, blank=True, on_delete=models.SET_NULL)
     handbag = models.ForeignKey('Handbag', null=True, blank=True, on_delete=models.SET_NULL)
     clothes = models.ForeignKey('Clothes', null=True, blank=True, on_delete=models.SET_NULL)
+    service = models.ForeignKey('Service', null=True, blank=True, on_delete=models.SET_NULL)
+    # Name and category as billed, so an issued invoice reads the same after the item is renamed or deleted.
+    # Blank on rows from before these fields existed: the serializer falls back to the linked item.
+    item_name = models.CharField(max_length=255, blank=True)
+    category = models.CharField(max_length=120, blank=True)
     quantity = models.PositiveIntegerField()
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
 
+    def linked_item(self):
+        return self.product or self.handbag or self.clothes or self.service
+
+    def category_label(self):
+        """'Beauty product', 'Handbag', 'Clothes · Women' or 'Salon service'."""
+        label = self.get_item_type_display()
+        if self.clothes_id and self.clothes.category_id:
+            label = f'{label} · {self.clothes.category.name}'
+        return label
+
     def save(self, *args, **kwargs):
         self.subtotal = self.quantity * self.unit_price
+        item = self.linked_item()
+        if item and not self.item_name:
+            self.item_name = item.name
+        if not self.category:
+            self.category = self.category_label()
         super().save(*args, **kwargs)
 
     def __str__(self):
-        item = self.product or self.handbag or self.clothes
-        name = item.name if item else 'Unknown'
+        item = self.linked_item()
+        name = self.item_name or (item.name if item else 'Unknown')
         return f"{self.invoice.invoice_number} - {name} x{self.quantity}"
 
 
@@ -877,6 +977,7 @@ class CustomerReview(models.Model):
 
     def __str__(self):
         return f'{self.customer_name} ({self.rating}/5)'
+
 
 
 class HolidayBanner(models.Model):

@@ -12,11 +12,12 @@ from django.contrib.auth.models import User
 from django.contrib.auth.signals import user_logged_in
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Sum, Count, Q
+from django.db.models import Sum, Count, Q, F
 from django.db.models.functions import TruncDate, TruncWeek, TruncMonth
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, parser_classes, throttle_classes
@@ -42,7 +43,7 @@ from app1.models import (
     Rating, HandbagRating, ClothesRating,
     Wishlist, Service, GalleryImage, GalleryLike, Offer, HolidayBanner,
     InventoryTransaction, Sale, CashFlow, Expense, UserProfile,
-    Invoice, InvoiceItem, Reservation, Order, OrderItem, SlotConfiguration,
+    Invoice, InvoiceItem, SalePayment, Reservation, Order, OrderItem, SlotConfiguration,
     PasswordChangeCode, ClothesCategory, ServiceSale, ActivityLog, CustomerReview, AuditEntry, RecurringExpense, Employee, Customer, WEEKDAYS,
 )
 
@@ -52,7 +53,11 @@ from app1.customers import confirm_customer_link
 from api.customers import customer_profile, customer_rows, resolve_customer_ref
 from app1.customers import normalize_phone
 from app1.recurring import post_all_due
-from app1.inventory import add_stock, edit_sale as _edit_sale, record_sale as _record_sale, InsufficientStockError
+from app1.inventory import (
+    add_stock, edit_sale as _edit_sale, record_sale as _record_sale, InsufficientStockError, SaleError,
+    add_payment as _add_payment, edit_payment as _edit_payment, delete_payment as _delete_payment,
+    set_collected as _set_collected, cancel_sale as _cancel_sale,
+)
 from chatbot.ai_service import build_system_prompt
 from api.analytics import (
     sales_summary as _sales_summary, top_sellers as _top_sellers,
@@ -71,7 +76,7 @@ from .serializers import (
     ProductListSerializer, ProductDetailSerializer, ProductAdminSerializer,
     HandbagListSerializer, HandbagDetailSerializer, HandbagAdminSerializer,
     ClothesListSerializer, ClothesDetailSerializer, ClothesAdminSerializer,
-    ServiceSerializer, ServiceAdminSerializer,
+    ServiceSerializer, ServiceAdminSerializer, ServiceAdminListSerializer,
     GalleryImageSerializer, GalleryAdminSerializer,
     OfferSerializer, OfferAdminSerializer,
     WishlistSerializer, SaleSerializer, ExpenseSerializer,
@@ -853,7 +858,7 @@ def admin_move_catalogue_item(request, item_type, pk):
 def admin_service_list(request):
     if request.method == 'GET':
         qs = Service.objects.all()
-        return Response(ServiceSerializer(qs, many=True, context={'request': request}).data)
+        return Response(ServiceAdminListSerializer(qs, many=True, context={'request': request}).data)
     serializer = ServiceAdminSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -870,7 +875,7 @@ def admin_service_detail(request, pk):
     except Service.DoesNotExist:
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
     if request.method == 'GET':
-        return Response(ServiceSerializer(obj, context={'request': request}).data)
+        return Response(ServiceAdminListSerializer(obj, context={'request': request}).data)
     if request.method == 'DELETE':
         obj.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -1071,6 +1076,53 @@ def admin_add_stock(request):
     return Response({'detail': f'Added {quantity} units to {item.name}.', 'stock_quantity': item.stock_quantity})
 
 
+_PAYMENT_METHODS = {code for code, _ in Sale._meta.get_field('payment_method').choices}
+
+
+def _past_datetime(value, what):
+    """An ISO date-time that is not in the future, or ValueError with a message for the admin."""
+    when = parse_datetime(str(value or ''))
+    if when is None:
+        raise ValueError(f'Invalid {what}.')
+    if timezone.is_naive(when):
+        when = timezone.make_aware(when)
+    if when > timezone.now() + timedelta(minutes=5):
+        raise ValueError(f'The {what} cannot be in the future.')
+    return when
+
+
+def _payment_method(value):
+    if value not in _PAYMENT_METHODS:
+        raise ValueError('Payment method must be cash, mpesa, card or other.')
+    return value
+
+
+def _sale_payment_and_date(data):
+    """Read payment_method and sold_at from a request, if sent. Returns a dict of the valid ones;
+    raises ValueError with a message for the admin when either is wrong."""
+    out = {}
+    if 'payment_method' in data:
+        out['payment_method'] = _payment_method(data['payment_method'])
+    if 'sold_at' in data:
+        out['sold_at'] = _past_datetime(data['sold_at'], 'sale date')
+    return out
+
+
+def _amount(value):
+    try:
+        amount = Decimal(str(value))
+    except (ArithmeticError, ValueError, TypeError):
+        raise ValueError('Invalid amount.')
+    if not amount.is_finite():
+        raise ValueError('Invalid amount.')
+    return amount
+
+
+def _flag(value):
+    """JSON true/false, or the strings a form might send."""
+    return value if isinstance(value, bool) else str(value).lower() in ('1', 'true', 'yes', 'on')
+
+
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def admin_record_sale(request):
@@ -1109,9 +1161,17 @@ def admin_record_sale(request):
         return Response({'detail': 'item_type must be product, handbag, or clothes.'}, status=status.HTTP_400_BAD_REQUEST)
 
     try:
+        extra = _sale_payment_and_date(request.data)
+        if request.data.get('amount_paid') not in (None, ''):
+            extra['amount_paid'] = _amount(request.data['amount_paid'])
+        if 'collected' in request.data:
+            extra['collected'] = _flag(request.data['collected'])
+    except ValueError as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    try:
         sale = _record_sale(item, quantity=quantity, unit_price=unit_price, actor=request.user,
-                            customer_name=customer_name, customer_phone=customer_phone)
-    except InsufficientStockError as e:
+                            customer_name=customer_name, customer_phone=customer_phone, **extra)
+    except (InsufficientStockError, SaleError) as e:
         return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(SaleSerializer(sale).data, status=status.HTTP_201_CREATED)
 
@@ -1140,10 +1200,108 @@ def admin_sale_detail(request, pk):
         if field in data:
             changes[field] = str(data[field])
     try:
+        changes.update(_sale_payment_and_date(data))
+    except ValueError as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    try:
         sale = _edit_sale(sale, request.user, **changes)
-    except InsufficientStockError as e:
+    except (InsufficientStockError, SaleError) as e:
         return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
     return Response(SaleSerializer(sale).data)
+
+
+def _sale_response(sale_id, code=status.HTTP_200_OK):
+    """The sale as it now stands, re-read so amounts and payments are current."""
+    return Response(SaleSerializer(Sale.objects.prefetch_related('payments').get(pk=sale_id)).data, status=code)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def admin_sale_payments(request, pk):
+    """Record a deposit or installment: {amount, method?, paid_at?, note?}. Returns the updated sale."""
+    sale = get_object_or_404(Sale, pk=pk)
+    data = request.data
+    try:
+        amount = _amount(data.get('amount'))
+        method = _payment_method(data.get('method', 'cash'))
+        paid_at = _past_datetime(data['paid_at'], 'payment date') if data.get('paid_at') else None
+        _add_payment(sale, amount, request.user, method=method, paid_at=paid_at, note=str(data.get('note', ''))[:255])
+    except (ValueError, SaleError) as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _sale_response(sale.pk, status.HTTP_201_CREATED)
+
+
+@api_view(['PATCH', 'DELETE'])
+@permission_classes([IsAdminUser])
+def admin_sale_payment_detail(request, pk, payment_pk):
+    """Correct (PATCH amount/method/paid_at/note) or remove (DELETE) a payment. Returns the updated sale."""
+    payment = get_object_or_404(SalePayment.objects.select_related('sale'), pk=payment_pk, sale_id=pk)
+    if request.method == 'DELETE':
+        _delete_payment(payment, request.user)
+        return _sale_response(pk)
+    data = request.data
+    try:
+        changes = {}
+        if 'amount' in data:
+            changes['amount'] = _amount(data['amount'])
+        if 'method' in data:
+            changes['method'] = _payment_method(data['method'])
+        if 'paid_at' in data:
+            changes['paid_at'] = _past_datetime(data['paid_at'], 'payment date')
+        if 'note' in data:
+            changes['note'] = str(data['note'])[:255]
+        _edit_payment(payment, request.user, **changes)
+    except (ValueError, SaleError) as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _sale_response(pk)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def admin_sale_collect(request, pk):
+    """{collected: true} when the customer picks the item up (false undoes a mistake)."""
+    sale = get_object_or_404(Sale, pk=pk)
+    try:
+        _set_collected(sale, request.user, _flag(request.data.get('collected', True)))
+    except SaleError as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _sale_response(sale.pk)
+
+
+@api_view(['POST'])
+@permission_classes([IsAdminUser])
+def admin_sale_cancel(request, pk):
+    """The customer backed out: the item goes back into stock. {refund: true} also removes what they paid."""
+    sale = get_object_or_404(Sale, pk=pk)
+    try:
+        _cancel_sale(sale, request.user, refund=_flag(request.data.get('refund', False)))
+    except SaleError as e:
+        return Response({'detail': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+    return _sale_response(sale.pk)
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def admin_sale_balances(request):
+    """Open credit and installment sales: money still owed, or items set aside and not yet collected.
+    ?shop=beauty|fashion. Oldest first, since those are the ones to chase."""
+    qs = (Sale.objects.filter(cancelled_at__isnull=True)
+          .filter(Q(amount_paid__lt=F('total_amount')) | Q(collected=False))
+          .select_related('product', 'handbag', 'clothes', 'created_by').prefetch_related('payments', 'edits')
+          .order_by('created_at'))
+    shop = _clean_shop(request.query_params.get('shop'))
+    if shop == 'beauty':
+        qs = qs.filter(product__isnull=False)
+    elif shop == 'fashion':
+        qs = qs.filter(Q(handbag__isnull=False) | Q(clothes__isnull=False))
+    sales = list(qs)
+    owing = [s for s in sales if s.balance > 0]
+    return Response({
+        'results': SaleSerializer(sales, many=True).data,
+        'total_owed': f"{sum((s.balance for s in owing), Decimal('0')):.2f}",
+        'owing_count': len(owing),
+        'uncollected_count': sum(not s.collected for s in sales),
+    })
 
 
 @api_view(['GET'])
@@ -1156,7 +1314,7 @@ def admin_sale_edits(request, pk):
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
 def admin_sales_list(request):
-    qs = Sale.objects.select_related('product', 'handbag', 'clothes', 'created_by').order_by('-created_at')
+    qs = Sale.objects.select_related('product', 'handbag', 'clothes', 'created_by').prefetch_related('payments').order_by('-created_at')
     date_from = request.query_params.get('date_from')
     date_to = request.query_params.get('date_to')
     category = request.query_params.get('category')
@@ -1445,8 +1603,27 @@ def admin_service_sale_detail(request, pk):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         serializer.save()
         return Response(serializer.data)
-    obj.delete()  # its CashFlow revenue row goes with it (CASCADE)
+    obj.delete()  # its CashFlow revenue row and any Commission expense go with it (CASCADE)
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def admin_commissions(request):
+    """What each commission worker earned: services done, their value and the commission, for date_from..date_to
+    (by the day served). Only workers who earned something are listed, highest first."""
+    qs = ServiceSale.objects.filter(commission_amount__gt=0, worker__isnull=False)
+    if request.query_params.get('date_from'):
+        qs = qs.filter(served_at__date__gte=request.query_params['date_from'])
+    if request.query_params.get('date_to'):
+        qs = qs.filter(served_at__date__lte=request.query_params['date_to'])
+    rows = (qs.values('worker', 'worker__name')
+              .annotate(services=Count('id'), sales_total=Sum('amount'), commission_total=Sum('commission_amount'))
+              .order_by('-commission_total', 'worker__name'))
+    return Response([{
+        'worker': r['worker'], 'name': r['worker__name'], 'services': r['services'],
+        'sales_total': f"{r['sales_total']:.2f}", 'commission_total': f"{r['commission_total']:.2f}",
+    } for r in rows])
 
 
 @api_view(['GET'])
@@ -1586,6 +1763,9 @@ def admin_wishlist_stats(request):
 # 12. Invoices
 # ---------------------------------------------------------------------------
 
+_INVOICE_ITEM_MODELS = {'product': Product, 'handbag': Handbag, 'clothes': Clothes, 'service': Service}
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([IsAdminUser])
 def admin_invoice_list(request):
@@ -1625,35 +1805,20 @@ def admin_invoice_list(request):
         quantity = d['quantity']
         unit_price = d['unit_price']
 
-        product = handbag = clothes = None
-        if item_type == 'product':
-            try:
-                product = Product.objects.get(pk=item_id)
-            except Product.DoesNotExist:
-                invoice.delete()
-                return Response({'detail': f'Product {item_id} not found.'}, status=status.HTTP_404_NOT_FOUND)
-        elif item_type == 'handbag':
-            try:
-                handbag = Handbag.objects.get(pk=item_id)
-            except Handbag.DoesNotExist:
-                invoice.delete()
-                return Response({'detail': f'Handbag {item_id} not found.'}, status=status.HTTP_404_NOT_FOUND)
-        elif item_type == 'clothes':
-            try:
-                clothes = Clothes.objects.get(pk=item_id)
-            except Clothes.DoesNotExist:
-                invoice.delete()
-                return Response({'detail': f'Clothes {item_id} not found.'}, status=status.HTTP_404_NOT_FOUND)
+        model = _INVOICE_ITEM_MODELS[item_type]
+        target = model.objects.filter(pk=item_id).first()
+        if target is None:
+            invoice.delete()
+            return Response({'detail': f'{InvoiceItem(item_type=item_type).get_item_type_display()} {item_id} not found.'},
+                            status=status.HTTP_404_NOT_FOUND)
 
         inv_item = InvoiceItem(
             invoice=invoice,
             item_type=item_type,
-            product=product,
-            handbag=handbag,
-            clothes=clothes,
             quantity=quantity,
             unit_price=unit_price,
             subtotal=0,
+            **{item_type: target},  # the item_type names the matching foreign key
         )
         inv_item.save()  # subtotal computed in model.save()
         grand_total += inv_item.subtotal

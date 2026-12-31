@@ -80,7 +80,7 @@ def top_sellers(period='month', shop=None):
     for model, label in models:
         filter_key = f'{label}_id'
         qs = (
-            _period_qs(Sale.objects.filter(**{f'{filter_key}__isnull': False}), period)
+            _period_qs(Sale.objects.filter(**{f'{filter_key}__isnull': False}, cancelled_at__isnull=True), period)
             .values(filter_key)
             .annotate(units_sold=Sum('quantity'))
             .order_by('-units_sold')[:5]
@@ -228,13 +228,14 @@ def inventory_summary(shop=None):
             low += stock <= reorder
             out += stock == 0
 
-    sales = Sale.objects.all()
+    sales = Sale.objects.filter(cancelled_at__isnull=True)
     if shop == 'beauty':
         sales = sales.filter(product__isnull=False)
     elif shop == 'fashion':
         sales = sales.filter(Q(handbag__isnull=False) | Q(clothes__isnull=False))
     today = timezone.localdate()
     todays = sales.filter(created_at__date=today)
+    owing = sales.filter(amount_paid__lt=F('total_amount'))
     return {
         'item_count': item_count,
         'stock_value': f'{stock_value:.2f}',
@@ -243,6 +244,10 @@ def inventory_summary(shop=None):
         'today_sales_total': f"{(todays.aggregate(t=Sum('total_amount'))['t'] or Decimal('0')):.2f}",
         'today_sales_count': todays.count(),
         'month_sales_count': sales.filter(created_at__date__gte=today.replace(day=1)).count(),
+        # Credit and installments: money still owed, and items set aside but not collected.
+        'total_owed': f"{(owing.aggregate(t=Sum(F('total_amount') - F('amount_paid')))['t'] or Decimal('0')):.2f}",
+        'owing_count': owing.count(),
+        'uncollected_count': sales.filter(collected=False).count(),
     }
 
 

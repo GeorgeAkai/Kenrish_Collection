@@ -24,7 +24,7 @@ def _cutoff(period):
 
 
 def _sale_totals(shop, period):
-    qs = Sale.objects.filter(customer__isnull=False)
+    qs = Sale.objects.filter(customer__isnull=False, cancelled_at__isnull=True)
     if shop == 'beauty':
         qs = qs.filter(product__isnull=False)
     elif shop == 'fashion':
@@ -116,10 +116,11 @@ def _aware(day, clock):
 def _timeline(customer, user):
     events = []
     if customer:
-        for s in customer.sales.select_related('product', 'handbag', 'clothes'):
+        for s in customer.sales.filter(cancelled_at__isnull=True).select_related('product', 'handbag', 'clothes'):
             item = s._target_item()
+            detail = f'Owes KES {s.balance:,.2f}' if s.balance > 0 else ''
             events.append({'type': 'sale', 'date': s.created_at, 'amount': s.total_amount,
-                           'title': f"{item.name if item else 'Item'} × {s.quantity}", 'detail': ''})
+                           'title': f"{item.name if item else 'Item'} × {s.quantity}", 'detail': detail})
         for s in customer.service_sales.all():
             events.append({'type': 'service', 'date': s.served_at, 'amount': s.amount, 'title': s.service_name,
                            'detail': s.get_payment_method_display()})
@@ -154,7 +155,7 @@ def _spend_by_month(customer):
     months.reverse()
     totals = {k: Decimal('0') for k in months}
     if customer:
-        for when, amount in [(s.created_at, s.total_amount) for s in customer.sales.all()] + \
+        for when, amount in [(s.created_at, s.total_amount) for s in customer.sales.filter(cancelled_at__isnull=True)] + \
                             [(s.served_at, s.amount) for s in customer.service_sales.all()]:
             local = timezone.localtime(when)
             key = (local.year, local.month)

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { AlertTriangle, History, PackagePlus, ScanLine, ShoppingCart, Warehouse } from 'lucide-react'
+import { AlertTriangle, HandCoins, History, PackagePlus, ScanLine, ShoppingCart, Warehouse } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAdminQuery } from '@/lib/adminQuery'
 import { formatKES } from '@/lib/utils'
@@ -38,6 +38,15 @@ function cards(s: InventorySummary | null, failed: boolean): CardSpec[] {
       key: 'sales', title: 'Sales History', icon: History,
       value: s ? String(s.month_sales_count) : pending,
       sub: s ? `${plural(s.month_sales_count, 'sale')} this month` : 'Review and correct sales',
+    },
+    {
+      key: 'balances', title: 'Credit & Installments', icon: HandCoins,
+      value: s ? (Number(s.total_owed) > 0 ? formatKES(s.total_owed) : 'Nothing owed') : pending,
+      sub: s
+        ? [s.owing_count > 0 && `${s.owing_count} ${plural(s.owing_count, 'customer')} owing`,
+           s.uncollected_count > 0 && `${s.uncollected_count} to collect`].filter(Boolean).join(' · ') || 'All settled'
+        : 'Balances and items set aside',
+      tone: s && s.owing_count > 0 ? 'alert' : undefined,
     },
     { key: 'scan-receipt', title: 'Scan Receipt', icon: ScanLine, value: '', sub: 'Add stock from a supplier receipt' },
     {

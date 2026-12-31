@@ -71,10 +71,10 @@ class EditSaleTest(TestCase):
         self.assertEqual(audit.editor_username, 'editor')
         self.assertEqual(audit.sale_ref, self.sale.id)
         self.assertEqual(audit.item_name, 'Serum')
-        self.assertEqual(audit.before, {'quantity': 3, 'unit_price': '500.00',
-                                        'customer_name': 'Mary', 'customer_phone': '0712345678'})
-        self.assertEqual(audit.after, {'quantity': 4, 'unit_price': '450.00',
-                                       'customer_name': 'Mary', 'customer_phone': '0712345678'})
+        unchanged = {'customer_name': 'Mary', 'customer_phone': '0712345678',
+                     'payment_method': 'cash', 'sold_at': self.sale.created_at.isoformat()}
+        self.assertEqual(audit.before, {'quantity': 3, 'unit_price': '500.00', **unchanged})
+        self.assertEqual(audit.after, {'quantity': 4, 'unit_price': '450.00', **unchanged})
 
     def test_edit_with_no_changes_writes_no_audit_row(self):
         edit_sale(self.sale, self.editor, quantity=3, unit_price=Decimal('500'), customer_name='Mary')

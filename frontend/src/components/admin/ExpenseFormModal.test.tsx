@@ -59,7 +59,7 @@ describe('ExpenseFormModal', () => {
     render(<ExpenseFormModal onClose={vi.fn()} onSaved={vi.fn()} />)
     const shop = screen.getByLabelText(/^shop/i)
     expect(within(shop).getAllByRole('option').map(o => o.textContent)).toEqual(['Shared (both shops)', 'Beauty', 'Fashion'])
-    expect(options()).toHaveLength(9)
+    expect(options()).toHaveLength(10)
 
     await userEvent.type(screen.getByLabelText(/what was it for/i), 'Shop rent')
     await userEvent.type(screen.getByLabelText(/amount/i), '30000')
