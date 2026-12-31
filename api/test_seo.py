@@ -109,3 +109,10 @@ class SitemapTest(TestCase):
         self.assertIn(f'<loc>https://shop.test/handbags/{bag.pk}</loc>', xml)
         self.assertNotIn(f'/products/{staged.pk}<', xml)
         self.assertNotIn('/wishlist', xml)
+
+
+class ManifestTypeTest(TestCase):
+    def test_web_app_manifest_is_sent_as_manifest_json(self):
+        from whitenoise.middleware import WhiteNoiseMiddleware
+        whitenoise = WhiteNoiseMiddleware(lambda request: None)
+        self.assertEqual(whitenoise.media_types.get_type('manifest.webmanifest'), 'application/manifest+json')

@@ -200,6 +200,8 @@ REACT_APP_DIR = BASE_DIR / "frontend" / "dist"
 # WhiteNoise middleware intercepts these before URL routing, so the SPA catch-all
 # never accidentally returns index.html for a JS/CSS request.
 WHITENOISE_ROOT = BASE_DIR / "frontend" / "dist"
+# WhiteNoise doesn't know .webmanifest and would send it as application/octet-stream.
+WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
